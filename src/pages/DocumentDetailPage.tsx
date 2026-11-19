@@ -1,14 +1,68 @@
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { documents } from '../data/documents'
+import { apiRequestBlob } from '../services/apiClient'
+import { getDocument } from '../services/clasificadorApi'
 
 export function DocumentDetailPage() {
   const { id } = useParams()
   const location = useLocation()
   const { user } = useAuth()
-  const document = documents.find((item) => item.id === id) ?? documents[0]
+  const documentQuery = useQuery({
+    queryKey: ['document', id],
+    queryFn: () => getDocument(id ?? ''),
+    enabled: Boolean(id),
+  })
+  const document = documentQuery.data
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [pdfError, setPdfError] = useState('')
   const isAdminBrowse = location.pathname.startsWith('/admin/explorar/')
   const returnToAdmin = user?.role === 'administrador' && !isAdminBrowse
+
+  useEffect(() => {
+    let objectUrl: string | null = null
+    let cancelled = false
+    if (!document?.pdfUrl) {
+      setPdfUrl(null)
+      return
+    }
+    setPdfError('')
+    apiRequestBlob(document.pdfUrl)
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob)
+        if (cancelled) URL.revokeObjectURL(objectUrl)
+        else setPdfUrl(objectUrl)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setPdfError(error instanceof Error ? error.message : 'No se pudo cargar el PDF.')
+        }
+      })
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [document?.pdfUrl])
+
+  if (documentQuery.isLoading) {
+    return <p className="py-8 text-sm text-warm-gray">Cargando documento…</p>
+  }
+
+  if (documentQuery.error || !document) {
+    return (
+      <section>
+        <Link to={returnToAdmin ? '/admin/documentos' : '/explorar'} className="text-sm text-cyan-edge">
+          ← Volver
+        </Link>
+        <p role="alert" className="mt-6 text-sm text-warm-gray">
+          {documentQuery.error instanceof Error
+            ? documentQuery.error.message
+            : 'No se encontró el documento.'}
+        </p>
+      </section>
+    )
+  }
 
   return (
     <section>
@@ -40,14 +94,14 @@ export function DocumentDetailPage() {
             <dt className="text-xs text-warm-gray">Autores</dt>
             <dd className="mt-1 text-sm">{document.author}</dd>
           </div>
-          <div>
+          {document.publishedYear > 0 && <div>
             <dt className="text-xs text-warm-gray">Año de publicación</dt>
             <dd className="mt-1 text-sm">{document.publishedYear}</dd>
-          </div>
-          <div>
+          </div>}
+          {document.pages > 0 && <div>
             <dt className="text-xs text-warm-gray">Páginas</dt>
             <dd className="mt-1 text-sm">{document.pages}</dd>
-          </div>
+          </div>}
           <div className="sm:col-span-2">
             <dt className="text-xs text-warm-gray">Palabras clave</dt>
             <dd className="mt-1 text-sm">{document.keywords.join(', ')}</dd>
@@ -55,7 +109,7 @@ export function DocumentDetailPage() {
           <div className="sm:col-span-2 lg:col-span-3">
             <dt className="text-xs text-warm-gray">Resumen</dt>
             <dd className="mt-1 max-w-4xl text-sm leading-6 text-warm-gray">
-              {document.summary}
+              {document.summary || 'El backend aún no almacena un resumen para este documento.'}
             </dd>
           </div>
         </dl>
@@ -65,9 +119,11 @@ export function DocumentDetailPage() {
         <div className="border-b border-stone-border px-5 py-3">
           <h2 className="text-sm font-medium">Vista previa del documento</h2>
         </div>
-        {document.pdfUrl ? (
+        {pdfError ? (
+          <p role="alert" className="p-5 text-sm text-warm-gray">{pdfError}</p>
+        ) : pdfUrl ? (
           <iframe
-            src={document.pdfUrl}
+            src={pdfUrl}
             title={`Vista previa de ${document.title}`}
             className="h-[720px] w-full border-0"
           />
@@ -78,7 +134,7 @@ export function DocumentDetailPage() {
                 PDF
               </div>
               <p className="mt-4 text-sm text-warm-gray">
-                El PDF estará disponible cuando el backend entregue la ruta del documento.
+                {document.pdfUrl ? 'Cargando vista previa del PDF…' : 'Este documento no tiene un PDF disponible.'}
               </p>
             </div>
           </div>

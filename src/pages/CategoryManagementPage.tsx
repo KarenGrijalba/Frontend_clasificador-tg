@@ -1,11 +1,11 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
-import { categories as initialCategories } from '../data/documents'
+import { getAdminCategories, saveCategory, setCategoryActive } from '../services/clasificadorApi'
 import { Modal } from '../components/ui/Modal'
 import type { CategoryStatus, ThesisCategory } from '../types/document'
 
 export function CategoryManagementPage() {
-  const [categories, setCategories] = useState<ThesisCategory[]>(initialCategories)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<CategoryStatus | ''>('')
   const [editing, setEditing] = useState<ThesisCategory | null>(null)
@@ -13,6 +13,19 @@ export function CategoryManagementPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [status, setStatus] = useState<CategoryStatus>('activo')
+  const [error, setError] = useState('')
+  const queryClient = useQueryClient()
+  const categoriesQuery = useQuery({ queryKey: ['admin-categories'], queryFn: getAdminCategories })
+  const categories = categoriesQuery.data ?? []
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      await saveCategory({ name: name.trim(), description: description.trim() }, editing?.id)
+      if (editing && editing.status !== status) {
+        await setCategoryActive(editing.id, status === 'activo')
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-categories'] }),
+  })
 
   const filtered = categories.filter((category) =>
     `${category.name} ${category.description}`.toLowerCase().includes(query.trim().toLowerCase()) &&
@@ -20,6 +33,7 @@ export function CategoryManagementPage() {
   )
 
   function openCreate() {
+    setError('')
     setEditing(null)
     setFormOpen(true)
     setName('')
@@ -36,6 +50,7 @@ export function CategoryManagementPage() {
   }
 
   function openEdit(category: ThesisCategory) {
+    setError('')
     setEditing(category)
     setFormOpen(true)
     setName(category.name)
@@ -43,49 +58,25 @@ export function CategoryManagementPage() {
     setStatus(category.status)
   }
 
-  function saveCategory(event: FormEvent) {
+  async function saveCategoryForm(event: FormEvent) {
     event.preventDefault()
-    if (!name.trim()) return
-    const modifiedAt = new Date().toISOString().slice(0, 10)
-    if (editing) {
-      setCategories((current) =>
-        current.map((category) =>
-          category.id === editing.id
-            ? {
-                ...category,
-                name: name.trim(),
-                description: description.trim(),
-                status,
-                modifiedAt,
-              }
-            : category,
-        ),
-      )
-    } else {
-      setCategories((current) => [
-        ...current,
-        {
-          id: `categoria-${Date.now()}`,
-          name: name.trim(),
-          description: description.trim(),
-          count: 0,
-          status,
-          modifiedAt,
-        },
-      ])
+    setError('')
+    try {
+      await saveMutation.mutateAsync()
+      closeForm()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'No se pudo guardar la categoría.')
     }
-    closeForm()
   }
 
-  function deactivateCategory(id: string) {
-    const modifiedAt = new Date().toISOString().slice(0, 10)
-    setCategories((current) =>
-      current.map((category) =>
-        category.id === id && category.status !== 'inactivo'
-          ? { ...category, status: 'inactivo', modifiedAt }
-          : category,
-      ),
-    )
+  async function changeCategoryStatus(category: ThesisCategory) {
+    setError('')
+    try {
+      await setCategoryActive(category.id, false)
+      await queryClient.invalidateQueries({ queryKey: ['admin-categories'] })
+    } catch (statusError) {
+      setError(statusError instanceof Error ? statusError.message : 'No se pudo inactivar la categoría.')
+    }
   }
 
   return (
@@ -104,6 +95,12 @@ export function CategoryManagementPage() {
         </button>
       </div>
 
+      {error && <p role="alert" className="mb-4 text-sm text-warm-gray">{error}</p>}
+      {categoriesQuery.error && (
+        <p role="alert" className="mb-4 text-sm text-warm-gray">
+          {categoriesQuery.error instanceof Error ? categoriesQuery.error.message : 'No se pudieron cargar las categorías.'}
+        </p>
+      )}
       <div className="rounded-cards border border-stone-border bg-pure-white p-4">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
           <input
@@ -127,7 +124,9 @@ export function CategoryManagementPage() {
         </div>
 
         <div className="mt-4 space-y-3">
-          {filtered.length === 0 ? (
+          {categoriesQuery.isLoading ? (
+            <p className="py-8 text-center text-sm text-warm-gray">Cargando categorías…</p>
+          ) : filtered.length === 0 ? (
             <p className="py-8 text-center text-sm text-warm-gray">
               No se encontraron categorías.
             </p>
@@ -174,7 +173,7 @@ export function CategoryManagementPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deactivateCategory(category.id)}
+                  onClick={() => void changeCategoryStatus(category)}
                   disabled={category.status === 'inactivo'}
                   className="grid size-9 place-items-center rounded-md border border-stone-border disabled:opacity-40"
                   aria-label={`Inactivar ${category.name}`}
@@ -193,7 +192,7 @@ export function CategoryManagementPage() {
         title={editing ? 'Editar categoría' : 'Crear categoría'}
         onClose={closeForm}
       >
-        <form onSubmit={saveCategory} className="space-y-4">
+        <form onSubmit={saveCategoryForm} className="space-y-4">
           <label className="grid gap-1.5 text-sm">
             Nombre de la categoría
             <input
@@ -209,6 +208,7 @@ export function CategoryManagementPage() {
             <select
               value={status}
               onChange={(event) => setStatus(event.target.value as CategoryStatus)}
+              disabled={!editing}
               className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3"
             >
               <option value="activo">Activo</option>
@@ -233,8 +233,10 @@ export function CategoryManagementPage() {
               onChange={(event) => setDescription(event.target.value)}
               className="min-h-24 resize-y rounded-inputs border border-stone-muted px-3 py-2"
               placeholder="Descripción de la categoría"
+              required
             />
           </label>
+          {error && <p role="alert" className="text-sm text-warm-gray">{error}</p>}
           <div className="flex justify-end gap-2 border-t border-stone-border pt-4">
             <button
               type="button"
@@ -245,9 +247,10 @@ export function CategoryManagementPage() {
             </button>
             <button
               type="submit"
+              disabled={saveMutation.isPending}
               className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
             >
-              Guardar
+              {saveMutation.isPending ? 'Guardando…' : 'Guardar'}
             </button>
           </div>
         </form>

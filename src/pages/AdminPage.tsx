@@ -1,14 +1,29 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../components/ui/Button'
-import { documents } from '../data/documents'
+import { getAdminDocuments, uploadDocuments } from '../services/clasificadorApi'
 
 export function AdminPage() {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [fileName, setFileName] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const queryClient = useQueryClient()
+  const recentDocuments = useQuery({
+    queryKey: ['admin-documents', '', '', ''],
+    queryFn: () => getAdminDocuments('', '', ''),
+  })
+  const uploadMutation = useMutation({
+    mutationFn: uploadDocuments,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-documents'] }),
+  })
 
   function selectFile(event: ChangeEvent<HTMLInputElement>) {
-    setFileName(event.target.files?.[0]?.name ?? '')
+    setFiles(Array.from(event.target.files ?? []))
+    uploadMutation.reset()
+  }
+
+  function submitUpload() {
+    if (files.length > 0) uploadMutation.mutate(files)
   }
 
   return (
@@ -31,14 +46,15 @@ export function AdminPage() {
         <p className="mt-2 text-sm text-warm-gray">
           Arrastra tu archivo PDF aquí o haz clic para seleccionarlo desde tu equipo.
         </p>
-        {fileName && (
-          <p className="mt-4 rounded-cards border border-stone-border bg-stone-canvas px-4 py-2 text-sm">
-            {fileName}
-          </p>
+        {files.length > 0 && (
+          <div className="mt-4 rounded-cards border border-stone-border bg-stone-canvas px-4 py-2 text-left text-sm">
+            {files.map((file) => <p key={`${file.name}-${file.lastModified}`}>{file.name}</p>)}
+          </div>
         )}
         <input
           ref={inputRef}
           type="file"
+          multiple
           accept="application/pdf"
           onChange={selectFile}
           className="hidden"
@@ -51,12 +67,39 @@ export function AdminPage() {
         >
           Seleccionar archivo
         </Button>
+        {files.length > 0 && (
+          <Button
+            type="button"
+            variant="primary"
+            className="ml-2 mt-5"
+            disabled={uploadMutation.isPending}
+            onClick={submitUpload}
+          >
+            {uploadMutation.isPending ? 'Procesando…' : `Cargar ${files.length} PDF`}
+          </Button>
+        )}
+        {uploadMutation.error && (
+          <p role="alert" className="mt-4 text-sm text-warm-gray">
+            {uploadMutation.error instanceof Error ? uploadMutation.error.message : 'No se pudieron cargar los documentos.'}
+          </p>
+        )}
+        {uploadMutation.data && (
+          <p role="status" className="mt-4 text-sm text-warm-gray">
+            {uploadMutation.data.mensaje}: {uploadMutation.data.exitosos} exitosos, {uploadMutation.data.fallidos} fallidos.
+          </p>
+        )}
       </div>
 
       <div>
         <h2 className="mb-4 text-sm font-medium">Documentos recientes</h2>
         <div className="overflow-hidden rounded-cards border border-stone-border bg-pure-white">
-          {documents.map((document) => (
+          {recentDocuments.isLoading ? (
+            <p className="p-4 text-sm text-warm-gray">Cargando documentos…</p>
+          ) : recentDocuments.error ? (
+            <p role="alert" className="p-4 text-sm text-warm-gray">
+              {recentDocuments.error instanceof Error ? recentDocuments.error.message : 'No se pudieron cargar los documentos.'}
+            </p>
+          ) : (recentDocuments.data ?? []).map((document) => (
             <div key={document.id} className="flex items-center justify-between gap-4 border-b border-stone-border p-4 last:border-b-0">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{document.title}</p>

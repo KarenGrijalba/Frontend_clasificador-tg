@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { FormEvent } from 'react'
-import { categories, documents as initialDocuments } from '../data/documents'
+import { getAdminCategories, getAdminDocuments, saveDocument, setDocumentActive } from '../services/clasificadorApi'
 import type { ThesisDocument } from '../types/document'
 import { Modal } from '../components/ui/Modal'
 
@@ -9,22 +10,38 @@ export function AdminDocumentsPage() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [state, setState] = useState('')
-  const [documents, setDocuments] = useState(initialDocuments)
   const [editing, setEditing] = useState<ThesisDocument | null>(null)
   const [form, setForm] = useState<ThesisDocument | null>(null)
-
-  const filtered = useMemo(() => {
-    return documents.filter((document) => {
-      const matchesQuery = `${document.code} ${document.title} ${document.author}`
-        .toLowerCase()
-        .includes(query.toLowerCase())
-      const matchesCategory = !category || document.category === category
-      const matchesState = !state || document.status === state
-      return matchesQuery && matchesCategory && matchesState
-    })
-  }, [documents, query, category, state])
+  const [error, setError] = useState('')
+  const queryClient = useQueryClient()
+  const documentsQuery = useQuery({
+    queryKey: ['admin-documents', query, category, state],
+    queryFn: () => getAdminDocuments(query, category, state),
+  })
+  const categoriesQuery = useQuery({
+    queryKey: ['admin-categories'],
+    queryFn: getAdminCategories,
+  })
+  const documents = documentsQuery.data ?? []
+  const categories = categoriesQuery.data ?? []
+  const mutation = useMutation({
+    mutationFn: async (document: ThesisDocument) => {
+      if (editing?.status === 'inactivo') {
+        if (document.status === 'inactivo') {
+          throw new Error('Reactiva el documento antes de editar sus datos.')
+        }
+        await setDocumentActive(document.code, true)
+      }
+      await saveDocument(document)
+      if (editing?.status === 'activo' && document.status === 'inactivo') {
+        await setDocumentActive(document.code, false)
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-documents'] }),
+  })
 
   function openEdit(document: ThesisDocument) {
+    setError('')
     setEditing(document)
     setForm({ ...document })
   }
@@ -34,29 +51,26 @@ export function AdminDocumentsPage() {
     setForm(null)
   }
 
-  function deactivateDocument(id: string) {
-    const modifiedAt = new Date().toISOString().slice(0, 10)
-    setDocuments((current) =>
-      current.map((document) =>
-        document.id === id && document.status !== 'inactivo'
-          ? { ...document, status: 'inactivo', modifiedAt }
-          : document,
-      ),
-    )
+  async function deactivateDocument(document: ThesisDocument) {
+    setError('')
+    try {
+      await setDocumentActive(document.code, false)
+      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
+    } catch (deactivationError) {
+      setError(deactivationError instanceof Error ? deactivationError.message : 'No se pudo inactivar el documento.')
+    }
   }
 
-  function saveEdit(event: FormEvent) {
+  async function saveEdit(event: FormEvent) {
     event.preventDefault()
     if (!editing || !form) return
-    const updated = {
-      ...form,
-      category: categories.find((item) => item.id === form.categoryId)?.name ?? form.category,
-      modifiedAt: new Date().toISOString().slice(0, 10),
+    setError('')
+    try {
+      await mutation.mutateAsync(form)
+      closeEdit()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'No se pudo guardar el documento.')
     }
-    setDocuments((current) =>
-      current.map((document) => (document.id === editing.id ? updated : document)),
-    )
-    closeEdit()
   }
 
   function updateForm<K extends keyof ThesisDocument>(key: K, value: ThesisDocument[K]) {
@@ -70,6 +84,14 @@ export function AdminDocumentsPage() {
         <h1 className="mt-2 font-display text-3xl text-ink-black">Documentos</h1>
       </div>
 
+      {error && <p role="alert" className="mb-4 text-sm text-warm-gray">{error}</p>}
+      {(documentsQuery.error || categoriesQuery.error) && (
+        <p role="alert" className="mb-4 text-sm text-warm-gray">
+          {(documentsQuery.error ?? categoriesQuery.error) instanceof Error
+            ? (documentsQuery.error ?? categoriesQuery.error)?.message
+            : 'No se pudieron cargar los datos.'}
+        </p>
+      )}
       <div className="rounded-cards border border-stone-border bg-pure-white p-4">
         <input
           type="search"
@@ -87,9 +109,7 @@ export function AdminDocumentsPage() {
             className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3 text-sm"
           >
             <option value="">Todas las categorías</option>
-            <option>Inteligencia Artificial</option>
-            <option>Ingeniería de Software</option>
-            <option>Ciberseguridad</option>
+            {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
           <select
             value={state}
@@ -116,7 +136,9 @@ export function AdminDocumentsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((document) => (
+              {documentsQuery.isLoading ? (
+                <tr><td colSpan={7} className="p-6 text-center text-sm text-warm-gray">Cargando documentos…</td></tr>
+              ) : documents.map((document) => (
                 <tr
                   key={document.id}
                   className={`border-b border-stone-border last:border-b-0 ${
@@ -131,14 +153,16 @@ export function AdminDocumentsPage() {
                   <td className="px-3 py-4 text-warm-gray">{document.modifiedAt}</td>
                   <td className="px-3 py-4">
                     <div className="flex justify-end gap-1">
-                      <Link
-                        to={`/admin/documentos/${document.id}`}
-                        className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
-                        aria-label={`Ver detalles de ${document.title}`}
-                        title="Ver detalles"
-                      >
-                        ◉
-                      </Link>
+                      {document.status === 'activo' && (
+                        <Link
+                          to={`/admin/documentos/${document.id}`}
+                          className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
+                          aria-label={`Ver detalles de ${document.title}`}
+                          title="Ver detalles"
+                        >
+                          ◉
+                        </Link>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEdit(document)}
@@ -150,7 +174,7 @@ export function AdminDocumentsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => deactivateDocument(document.id)}
+                        onClick={() => void deactivateDocument(document)}
                         disabled={document.status === 'inactivo'}
                         className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
                         aria-label={`Inactivar ${document.title}`}
@@ -179,9 +203,8 @@ export function AdminDocumentsPage() {
                 Código
                 <input
                   value={form.code}
-                  onChange={(event) => updateForm('code', event.target.value)}
-                  className="min-h-10 rounded-inputs border border-stone-muted px-3"
-                  required
+                  readOnly
+                  className="min-h-10 rounded-inputs border border-stone-border bg-stone-canvas px-3 text-warm-gray"
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
@@ -229,19 +252,20 @@ export function AdminDocumentsPage() {
                   value={form.categoryId}
                   onChange={(event) => {
                     const selected = categories.find((item) => item.id === event.target.value)
-                    if (selected) {
-                      setForm((current) =>
-                        current
-                          ? { ...current, categoryId: selected.id, category: selected.name }
-                          : current,
-                      )
-                    }
+                    setForm((current) =>
+                      current
+                        ? {
+                            ...current,
+                            categoryId: selected?.id ?? '',
+                            category: selected?.name ?? 'Sin categoría',
+                          }
+                        : current,
+                    )
                   }}
                   className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3"
                 >
-                  {categories.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
+                  <option value="">Sin categoría</option>
+                  {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
               </label>
             </div>
@@ -261,8 +285,8 @@ export function AdminDocumentsPage() {
                   type="number"
                   min="1"
                   value={form.pages}
-                  onChange={(event) => updateForm('pages', Number(event.target.value))}
-                  className="min-h-10 rounded-inputs border border-stone-muted px-3"
+                  readOnly
+                  className="min-h-10 rounded-inputs border border-stone-border bg-stone-canvas px-3 text-warm-gray"
                 />
               </label>
             </div>
@@ -283,10 +307,11 @@ export function AdminDocumentsPage() {
               Resumen
               <textarea
                 value={form.summary}
-                onChange={(event) => updateForm('summary', event.target.value)}
-                className="min-h-20 resize-y rounded-inputs border border-stone-muted px-3 py-2"
+                readOnly
+                className="min-h-20 resize-y rounded-inputs border border-stone-border bg-stone-canvas px-3 py-2 text-warm-gray"
               />
             </label>
+            {error && <p role="alert" className="text-sm text-warm-gray">{error}</p>}
             <div className="flex justify-end gap-2 border-t border-stone-border pt-4">
               <button
                 type="button"
@@ -297,9 +322,10 @@ export function AdminDocumentsPage() {
               </button>
               <button
                 type="submit"
+                disabled={mutation.isPending}
                 className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
               >
-                Guardar
+                {mutation.isPending ? 'Guardando…' : 'Guardar'}
               </button>
             </div>
           </form>

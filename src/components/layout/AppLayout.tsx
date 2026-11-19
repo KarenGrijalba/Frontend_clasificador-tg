@@ -129,7 +129,7 @@ export function AppLayout() {
           </NavLink>
           <button
             type="button"
-            onClick={logout}
+            onClick={() => { void logout().catch(() => undefined) }}
             className="w-full rounded-md px-3 py-2 text-left text-sm text-warm-gray hover:bg-stone-canvas hover:text-ink-black"
           >
             Cerrar sesión

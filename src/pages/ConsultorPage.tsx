@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Button } from '../components/ui/Button'
-import { categories, documents } from '../data/documents'
+import { getCategories, searchDocuments } from '../services/clasificadorApi'
 
 export function ConsultorPage() {
   const [query, setQuery] = useState('')
@@ -11,20 +12,17 @@ export function ConsultorPage() {
   const location = useLocation()
   const { user } = useAuth()
   const isAdminView = user?.role === 'administrador' || location.pathname.startsWith('/admin/')
-  const search = query.trim().toLocaleLowerCase()
-
-  const matchingCategories = categories.filter(
-    (category) =>
-      category.status === 'activo' &&
-      `${category.name} ${category.description}`.toLocaleLowerCase().includes(search),
+  const search = query.trim()
+  const categoriesQuery = useQuery({ queryKey: ['categories'], queryFn: getCategories })
+  const documentsQuery = useQuery({
+    queryKey: ['documents', search],
+    queryFn: () => searchDocuments(search),
+    enabled: Boolean(search),
+  })
+  const matchingCategories = (categoriesQuery.data ?? []).filter((category) =>
+    `${category.name} ${category.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   )
-  const matchingDocuments = documents.filter(
-    (document) =>
-      document.status === 'activo' &&
-      `${document.title} ${document.author} ${document.category} ${document.keywords.join(' ')}`
-        .toLocaleLowerCase()
-        .includes(search),
-  )
+  const matchingDocuments = documentsQuery.data ?? []
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -59,11 +57,20 @@ export function ConsultorPage() {
       </form>
 
       <div className="mt-8 space-y-8">
+        {(categoriesQuery.error || documentsQuery.error) && (
+          <p role="alert" className="rounded-cards border border-stone-border bg-pure-white p-4 text-sm text-warm-gray">
+            {(categoriesQuery.error ?? documentsQuery.error) instanceof Error
+              ? (categoriesQuery.error ?? documentsQuery.error)?.message
+              : 'No se pudieron cargar los datos.'}
+          </p>
+        )}
         <section>
           <h2 className="mb-3 text-sm font-medium">
             {search ? 'Categorías' : 'Explorar categorías'}
           </h2>
-          {matchingCategories.length > 0 ? (
+          {categoriesQuery.isLoading ? (
+            <p className="text-sm text-warm-gray">Cargando categorías…</p>
+          ) : matchingCategories.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {matchingCategories.map((category) => (
                 <button
@@ -95,11 +102,13 @@ export function ConsultorPage() {
         {search && (
           <section>
             <h2 className="mb-3 text-sm font-medium">Documentos</h2>
-            {matchingDocuments.length > 0 ? (
+            {documentsQuery.isLoading ? (
+              <p className="text-sm text-warm-gray">Buscando documentos…</p>
+            ) : matchingDocuments.length > 0 ? (
               <div className="overflow-hidden rounded-cards border border-stone-border bg-pure-white">
                 {matchingDocuments.map((document) => (
                   <button
-                    key={document.id}
+                    key={document.code}
                     type="button"
                     onClick={() =>
                       navigate(

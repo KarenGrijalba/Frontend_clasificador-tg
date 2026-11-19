@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
 export function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, sessionError } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -61,7 +61,9 @@ export function LoginPage() {
               required
             />
           </label>
-          {error && <p role="alert" className="text-sm text-warm-gray">{error}</p>}
+          {(error || sessionError) && (
+            <p role="alert" className="text-sm text-warm-gray">{error || sessionError}</p>
+          )}
           <button
             type="submit"
             disabled={submitting}
@@ -77,12 +79,6 @@ export function LoginPage() {
             Regístrate
           </Link>
         </p>
-
-        <div className="mt-6 rounded-cards border border-stone-border bg-stone-canvas p-3 text-xs leading-5 text-warm-gray">
-          Cuenta de demostración: <strong>admin@correounivalle.edu.co</strong>
-          <br />
-          Contraseña: <strong>AdminDemo2026!</strong>
-        </div>
       </section>
     </main>
   )

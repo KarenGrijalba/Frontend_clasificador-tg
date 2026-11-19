@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth, type UserFormData, type UserRole, type UserStatus } from '../auth/AuthContext'
 import { Modal } from '../components/ui/Modal'
 
@@ -11,18 +11,25 @@ const EMPTY_FORM: UserFormData = {
 }
 
 export function AdminUsersPage() {
-  const { user, users, createUser, updateUser, deactivateUser } = useAuth()
+  const { user, users, createUser, updateUser, deactivateUser, loadUsers } = useAuth()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<UserFormData>(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
   const [error, setError] = useState('')
+  const [usersLoading, setUsersLoading] = useState(true)
+
+  useEffect(() => {
+    loadUsers().catch((loadError: unknown) => {
+      setError(loadError instanceof Error ? loadError.message : 'No se pudieron cargar los usuarios.')
+    }).finally(() => setUsersLoading(false))
+  }, [])
 
   const editing = users.find((account) => account.id === editingId)
   const normalizedQuery = query.trim().toLowerCase()
   const filteredUsers = users.filter((account) => {
-    const matchesQuery = `${account.code} ${account.name} ${account.email}`
+    const matchesQuery = `${account.id} ${account.name} ${account.email}`
       .toLowerCase()
       .includes(normalizedQuery)
     const matchesStatus = !statusFilter || account.status === statusFilter
@@ -69,7 +76,16 @@ export function AdminUsersPage() {
       }
       closeForm()
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'No se pudo guardar el usuario.')
+      const message = saveError instanceof Error ? saveError.message : 'No se pudo guardar el usuario.'
+      try {
+        await loadUsers()
+        setError(message)
+      } catch (loadError) {
+        const reloadMessage = loadError instanceof Error
+          ? loadError.message
+          : 'No se pudo actualizar el listado de usuarios.'
+        setError(`${message} ${reloadMessage}`)
+      }
     }
   }
 
@@ -77,9 +93,9 @@ export function AdminUsersPage() {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function markUserInactive(id: string) {
+  async function markUserInactive(id: string) {
     try {
-      deactivateUser(id)
+      await deactivateUser(id)
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'No se pudo inactivar el usuario.')
     }
@@ -131,7 +147,7 @@ export function AdminUsersPage() {
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead>
             <tr className="border-b border-stone-border text-xs text-warm-gray">
-              <th className="px-3 py-3 font-medium">Código</th>
+              <th className="px-3 py-3 font-medium">ID</th>
               <th className="px-3 py-3 font-medium">Nombre</th>
               <th className="px-3 py-3 font-medium">Correo</th>
               <th className="px-3 py-3 font-medium">Estado</th>
@@ -140,7 +156,9 @@ export function AdminUsersPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredUsers.length === 0 ? (
+            {usersLoading ? (
+              <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-warm-gray">Cargando usuarios…</td></tr>
+            ) : filteredUsers.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-sm text-warm-gray">
                   No se encontraron usuarios.
@@ -153,7 +171,7 @@ export function AdminUsersPage() {
                   account.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
                 }`}
               >
-                <td className="px-3 py-4 text-xs text-warm-gray">{account.code}</td>
+                <td className="px-3 py-4 text-xs text-warm-gray">{account.id}</td>
                 <td className="px-3 py-4 font-medium">{account.name}</td>
                 <td className="px-3 py-4 text-warm-gray">{account.email}</td>
                 <td className="px-3 py-4 capitalize">{account.status}</td>
@@ -171,7 +189,7 @@ export function AdminUsersPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => markUserInactive(account.id)}
+                      onClick={() => void markUserInactive(account.id)}
                       disabled={account.id === user?.id || account.status === 'inactivo'}
                       className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
                       aria-label={`Inactivar ${account.name}`}
@@ -227,6 +245,7 @@ export function AdminUsersPage() {
               <select
                 value={form.status}
                 onChange={(event) => change('status', event.target.value as UserStatus)}
+                disabled={!editingId}
                 className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3"
               >
                 <option value="activo">Activo</option>

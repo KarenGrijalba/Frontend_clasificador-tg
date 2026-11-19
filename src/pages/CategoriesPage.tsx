@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { categories, documents } from '../data/documents'
+import { getCategories, searchDocuments } from '../services/clasificadorApi'
 
 export function CategoriesPage() {
   const { id } = useParams()
@@ -9,14 +10,39 @@ export function CategoriesPage() {
   const location = useLocation()
   const { user } = useAuth()
   const isAdminView = user?.role === 'administrador' || location.pathname.startsWith('/admin/')
-  const category = categories.find((item) => item.id === id) ?? categories[0]
-  const categoryDocuments = documents.filter((document) => document.categoryId === category.id)
+  const categoriesQuery = useQuery({ queryKey: ['categories'], queryFn: getCategories })
+  const category = categoriesQuery.data?.find((item) => item.id === id)
+  const documentsQuery = useQuery({
+    queryKey: ['documents', 'category', id],
+    queryFn: () => searchDocuments('', id),
+    enabled: Boolean(id && category),
+  })
+  const categoryDocuments = documentsQuery.data ?? []
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const filteredDocuments = categoryDocuments.filter((document) =>
     `${document.title} ${document.author} ${document.code} ${document.keywords.join(' ')}`
       .toLocaleLowerCase()
       .includes(normalizedQuery),
   )
+
+  if (categoriesQuery.isLoading) {
+    return <p className="py-8 text-sm text-warm-gray">Cargando categoría…</p>
+  }
+
+  if (categoriesQuery.error || !category) {
+    return (
+      <section>
+        <Link to={isAdminView ? '/admin/explorar' : '/explorar'} className="text-sm text-cyan-edge">
+          ← Volver a explorar
+        </Link>
+        <p role="alert" className="mt-6 text-sm text-warm-gray">
+          {categoriesQuery.error instanceof Error
+            ? categoriesQuery.error.message
+            : 'No se encontró esta categoría.'}
+        </p>
+      </section>
+    )
+  }
 
   return (
     <section>
@@ -46,7 +72,13 @@ export function CategoriesPage() {
           aria-label={`Buscar documentos en ${category.name}`}
         />
 
-        {filteredDocuments.length > 0 ? (
+        {documentsQuery.error ? (
+          <p role="alert" className="text-sm text-warm-gray">
+            {documentsQuery.error instanceof Error ? documentsQuery.error.message : 'No se pudieron cargar los documentos.'}
+          </p>
+        ) : documentsQuery.isLoading ? (
+          <p className="text-sm text-warm-gray">Cargando documentos…</p>
+        ) : filteredDocuments.length > 0 ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {filteredDocuments.map((document) => (
             <Link
