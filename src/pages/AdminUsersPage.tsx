@@ -11,7 +11,7 @@ const EMPTY_FORM: UserFormData = {
 }
 
 export function AdminUsersPage() {
-  const { user, users, createUser, updateUser, deleteUser } = useAuth()
+  const { user, users, createUser, updateUser, deactivateUser } = useAuth()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -77,11 +77,11 @@ export function AdminUsersPage() {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function removeUser(id: string) {
+  function markUserInactive(id: string) {
     try {
-      deleteUser(id)
+      deactivateUser(id)
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'No se pudo eliminar el usuario.')
+      setError(deleteError instanceof Error ? deleteError.message : 'No se pudo inactivar el usuario.')
     }
   }
 
@@ -171,11 +171,17 @@ export function AdminUsersPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => removeUser(account.id)}
-                      disabled={account.id === user?.id}
+                      onClick={() => markUserInactive(account.id)}
+                      disabled={account.id === user?.id || account.status === 'inactivo'}
                       className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
-                      aria-label={`Eliminar ${account.name}`}
-                      title={account.id === user?.id ? 'No puedes eliminar tu propia cuenta' : 'Eliminar'}
+                      aria-label={`Inactivar ${account.name}`}
+                      title={
+                        account.id === user?.id
+                          ? 'No puedes inactivar tu propia cuenta'
+                          : account.status === 'inactivo'
+                            ? 'El usuario ya está inactivo'
+                            : 'Inactivar'
+                      }
                     >
                       ×
                     </button>

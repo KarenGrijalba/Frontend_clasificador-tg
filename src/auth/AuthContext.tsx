@@ -43,7 +43,7 @@ interface AuthContextValue {
   updateProfile: (name: string, email: string, password?: string) => Promise<void>
   createUser: (values: UserFormData) => Promise<void>
   updateUser: (id: string, values: UserFormData) => Promise<void>
-  deleteUser: (id: string) => void
+  deactivateUser: (id: string) => void
 }
 
 const USERS_STORAGE_KEY = 'tg-classifier-users'
@@ -265,6 +265,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function updateUser(id: string, values: UserFormData) {
     const existing = storedUsers.find((item) => item.id === id)
     if (!existing) throw new Error('No se encontró el usuario que intentas editar.')
+    if (id === currentUserId && values.status === 'inactivo') {
+      throw new Error('No puedes inactivar la cuenta con la que iniciaste sesión.')
+    }
 
     const name = values.name.trim()
     const email = normalizeEmail(values.email)
@@ -294,9 +297,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
   }
 
-  function deleteUser(id: string) {
-    if (id === currentUserId) throw new Error('No puedes eliminar la cuenta con la que iniciaste sesión.')
-    setStoredUsers((current) => current.filter((account) => account.id !== id))
+  function deactivateUser(id: string) {
+    if (id === currentUserId) throw new Error('No puedes inactivar la cuenta con la que iniciaste sesión.')
+    setStoredUsers((current) =>
+      current.map((account) =>
+        account.id === id && account.status !== 'inactivo'
+          ? { ...account, status: 'inactivo', modifiedAt: currentDate() }
+          : account,
+      ),
+    )
   }
 
   const value: AuthContextValue = {
@@ -308,7 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updateProfile,
     createUser,
     updateUser,
-    deleteUser,
+    deactivateUser,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

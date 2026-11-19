@@ -77,8 +77,15 @@ export function CategoryManagementPage() {
     closeForm()
   }
 
-  function deleteCategory(id: string) {
-    setCategories((current) => current.filter((category) => category.id !== id))
+  function deactivateCategory(id: string) {
+    const modifiedAt = new Date().toISOString().slice(0, 10)
+    setCategories((current) =>
+      current.map((category) =>
+        category.id === id && category.status !== 'inactivo'
+          ? { ...category, status: 'inactivo', modifiedAt }
+          : category,
+      ),
+    )
   }
 
   return (
@@ -167,10 +174,11 @@ export function CategoryManagementPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteCategory(category.id)}
-                  className="grid size-9 place-items-center rounded-md border border-stone-border"
-                  aria-label={`Eliminar ${category.name}`}
-                  title="Eliminar"
+                  onClick={() => deactivateCategory(category.id)}
+                  disabled={category.status === 'inactivo'}
+                  className="grid size-9 place-items-center rounded-md border border-stone-border disabled:opacity-40"
+                  aria-label={`Inactivar ${category.name}`}
+                  title={category.status === 'inactivo' ? 'La categoría ya está inactiva' : 'Inactivar'}
                 >
                   ×
                 </button>

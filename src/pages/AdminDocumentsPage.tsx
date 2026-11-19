@@ -22,7 +22,7 @@ export function AdminDocumentsPage() {
       const matchesState = !state || document.status === state
       return matchesQuery && matchesCategory && matchesState
     })
-  }, [query, category, state])
+  }, [documents, query, category, state])
 
   function openEdit(document: ThesisDocument) {
     setEditing(document)
@@ -32,6 +32,17 @@ export function AdminDocumentsPage() {
   function closeEdit() {
     setEditing(null)
     setForm(null)
+  }
+
+  function deactivateDocument(id: string) {
+    const modifiedAt = new Date().toISOString().slice(0, 10)
+    setDocuments((current) =>
+      current.map((document) =>
+        document.id === id && document.status !== 'inactivo'
+          ? { ...document, status: 'inactivo', modifiedAt }
+          : document,
+      ),
+    )
   }
 
   function saveEdit(event: FormEvent) {
@@ -106,7 +117,12 @@ export function AdminDocumentsPage() {
             </thead>
             <tbody>
               {filtered.map((document) => (
-                <tr key={document.id} className="border-b border-stone-border last:border-b-0">
+                <tr
+                  key={document.id}
+                  className={`border-b border-stone-border last:border-b-0 ${
+                    document.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
+                  }`}
+                >
                   <td className="px-3 py-4 text-xs text-warm-gray">{document.code}</td>
                   <td className="max-w-[280px] px-3 py-4 font-medium">{document.title}</td>
                   <td className="px-3 py-4 text-warm-gray">{document.category}</td>
@@ -134,10 +150,11 @@ export function AdminDocumentsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDocuments((current) => current.filter((item) => item.id !== document.id))}
-                        className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
-                        aria-label={`Eliminar ${document.title}`}
-                        title="Eliminar"
+                        onClick={() => deactivateDocument(document.id)}
+                        disabled={document.status === 'inactivo'}
+                        className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
+                        aria-label={`Inactivar ${document.title}`}
+                        title={document.status === 'inactivo' ? 'El documento ya está inactivo' : 'Inactivar'}
                       >
                         ×
                       </button>
