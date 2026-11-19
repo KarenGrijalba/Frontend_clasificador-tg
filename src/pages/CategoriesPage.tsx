@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import { categories, documents } from '../data/documents'
+
+export function CategoriesPage() {
+  const { id } = useParams()
+  const [query, setQuery] = useState('')
+  const location = useLocation()
+  const { user } = useAuth()
+  const isAdminView = user?.role === 'administrador' || location.pathname.startsWith('/admin/')
+  const category = categories.find((item) => item.id === id) ?? categories[0]
+  const categoryDocuments = documents.filter((document) => document.categoryId === category.id)
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const filteredDocuments = categoryDocuments.filter((document) =>
+    `${document.title} ${document.author} ${document.code} ${document.keywords.join(' ')}`
+      .toLocaleLowerCase()
+      .includes(normalizedQuery),
+  )
+
+  return (
+    <section>
+      <Link
+        to={isAdminView ? '/admin/explorar' : '/explorar'}
+        className="inline-flex min-h-9 items-center rounded-full border border-stone-border bg-pure-white px-4 text-sm text-warm-gray hover:text-ink-black"
+      >
+        ← Volver
+      </Link>
+
+      <div className="mt-6">
+        <p className="text-sm text-warm-gray">Categoría</p>
+        <h1 className="mt-2 font-display text-3xl text-ink-black">{category.name}</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-warm-gray">
+          {category.description}
+        </p>
+      </div>
+
+      <section className="mt-8">
+        <h2 className="mb-3 text-sm font-medium">Documentos de esta categoría</h2>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="mb-4 min-h-10 w-full rounded-inputs border border-stone-muted bg-pure-white px-3 text-sm placeholder:text-warm-gray focus:border-cyan-signal focus:outline-none focus:ring-2 focus:ring-cyan-signal"
+          placeholder="Buscar por título, autor, código o palabra clave"
+          aria-label={`Buscar documentos en ${category.name}`}
+        />
+
+        {filteredDocuments.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {filteredDocuments.map((document) => (
+            <Link
+              key={document.id}
+              to={`${isAdminView ? '/admin/explorar/documentos' : '/documentos'}/${document.id}`}
+              className="rounded-cards border border-stone-border bg-pure-white p-5 transition-colors hover:border-stone-muted"
+            >
+              <h2 className="text-sm font-medium text-ink-black">{document.title}</h2>
+              <p className="mt-2 text-xs text-warm-gray">
+                {document.author} · {document.publishedYear}
+              </p>
+            </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-cards border border-stone-border bg-pure-white p-6 text-sm text-warm-gray" role="status">
+            {categoryDocuments.length === 0
+              ? 'No hay documentos registrados en esta categoría.'
+              : `No se encontraron documentos que coincidan con “${query}”.`}
+          </p>
+        )}
+      </section>
+    </section>
+  )
+}
