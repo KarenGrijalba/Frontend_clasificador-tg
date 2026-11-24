@@ -2,27 +2,51 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { FormEvent } from 'react'
-import { getAdminCategories, getAdminDocuments, saveDocument, setDocumentActive } from '../services/clasificadorApi'
+import {
+  assignDocumentCategory,
+  getAdminCategories,
+  getAdminDocuments,
+  getDocumentPrediction,
+  reprocessDocument,
+  saveDocument,
+  setDocumentActive,
+} from '../services/clasificadorApi'
 import type { ThesisDocument } from '../types/document'
 import { Modal } from '../components/ui/Modal'
+
+const DOCUMENTS_PER_PAGE = 20
 
 export function AdminDocumentsPage() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [state, setState] = useState('')
+  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<ThesisDocument | null>(null)
   const [form, setForm] = useState<ThesisDocument | null>(null)
+  const [predictionDocument, setPredictionDocument] = useState<ThesisDocument | null>(null)
+  const [categoryToAssign, setCategoryToAssign] = useState('')
+  const [predictionActionError, setPredictionActionError] = useState('')
+  const [predictionActionMessage, setPredictionActionMessage] = useState('')
+  const [operationError, setOperationError] = useState('')
+  const [operationMessage, setOperationMessage] = useState('')
   const [error, setError] = useState('')
   const queryClient = useQueryClient()
   const documentsQuery = useQuery({
-    queryKey: ['admin-documents', query, category, state],
-    queryFn: () => getAdminDocuments(query, category, state),
+    queryKey: ['admin-documents', query, category, state, page],
+    queryFn: () => getAdminDocuments(query, category, state, page, DOCUMENTS_PER_PAGE),
   })
   const categoriesQuery = useQuery({
     queryKey: ['admin-categories'],
     queryFn: getAdminCategories,
   })
-  const documents = documentsQuery.data ?? []
+  const predictionQuery = useQuery({
+    queryKey: ['document-prediction', predictionDocument?.code],
+    queryFn: () => getDocumentPrediction(predictionDocument?.code ?? ''),
+    enabled: Boolean(predictionDocument?.code),
+  })
+  const documents = documentsQuery.data?.documents ?? []
+  const totalDocuments = documentsQuery.data?.total ?? 0
+  const totalPages = Math.max(1, Math.ceil(totalDocuments / DOCUMENTS_PER_PAGE))
   const categories = categoriesQuery.data ?? []
   const mutation = useMutation({
     mutationFn: async (document: ThesisDocument) => {
@@ -39,11 +63,51 @@ export function AdminDocumentsPage() {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-documents'] }),
   })
+  const reprocessMutation = useMutation({
+    mutationFn: reprocessDocument,
+    onSuccess: async (_result, code) => {
+      setOperationMessage(`El documento ${code} se reprocesó correctamente.`)
+      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
+      await queryClient.invalidateQueries({ queryKey: ['document', code] })
+      await queryClient.invalidateQueries({ queryKey: ['document-prediction', code] })
+    },
+    onError: (reprocessError) => {
+      setOperationError(
+        reprocessError instanceof Error
+          ? reprocessError.message
+          : 'No se pudo reprocesar el documento.',
+      )
+    },
+  })
+  const assignCategoryMutation = useMutation({
+    mutationFn: ({ code, categoryId }: { code: string; categoryId: string }) =>
+      assignDocumentCategory(code, categoryId),
+    onSuccess: async (document) => {
+      setPredictionDocument(document)
+      setPredictionActionMessage('La categoría real se asignó correctamente.')
+      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
+      await queryClient.invalidateQueries({ queryKey: ['document', document.code] })
+    },
+  })
 
   function openEdit(document: ThesisDocument) {
     setError('')
     setEditing(document)
     setForm({ ...document })
+  }
+
+  function openPrediction(document: ThesisDocument) {
+    setPredictionDocument(document)
+    setCategoryToAssign(document.categoryId)
+    setPredictionActionError('')
+    setPredictionActionMessage('')
+  }
+
+  function closePrediction() {
+    setPredictionDocument(null)
+    setCategoryToAssign('')
+    setPredictionActionError('')
+    setPredictionActionMessage('')
   }
 
   function closeEdit() {
@@ -73,6 +137,32 @@ export function AdminDocumentsPage() {
     }
   }
 
+  async function assignRealCategory(event: FormEvent) {
+    event.preventDefault()
+    if (!predictionDocument) return
+    setPredictionActionError('')
+    setPredictionActionMessage('')
+    try {
+      await assignCategoryMutation.mutateAsync({
+        code: predictionDocument.code,
+        categoryId: categoryToAssign,
+      })
+    } catch (assignmentError) {
+      setPredictionActionError(
+        assignmentError instanceof Error
+          ? assignmentError.message
+          : 'No se pudo asignar la categoría real.',
+      )
+    }
+  }
+
+  function requestReprocessing(document: ThesisDocument) {
+    if (!window.confirm(`¿Deseas reprocesar el documento ${document.code}?`)) return
+    setOperationError('')
+    setOperationMessage('')
+    reprocessMutation.mutate(document.code)
+  }
+
   function updateForm<K extends keyof ThesisDocument>(key: K, value: ThesisDocument[K]) {
     setForm((current) => (current ? { ...current, [key]: value } : current))
   }
@@ -85,6 +175,8 @@ export function AdminDocumentsPage() {
       </div>
 
       {error && <p role="alert" className="mb-4 text-sm text-warm-gray">{error}</p>}
+      {operationError && <p role="alert" className="mb-4 text-sm text-warm-gray">{operationError}</p>}
+      {operationMessage && <p role="status" className="mb-4 text-sm text-cyan-edge">{operationMessage}</p>}
       {(documentsQuery.error || categoriesQuery.error) && (
         <p role="alert" className="mb-4 text-sm text-warm-gray">
           {(documentsQuery.error ?? categoriesQuery.error) instanceof Error
@@ -96,7 +188,10 @@ export function AdminDocumentsPage() {
         <input
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setPage(1)
+          }}
           className="min-h-10 w-full rounded-inputs border border-stone-muted px-3 text-sm placeholder:text-warm-gray focus:border-cyan-signal focus:outline-none focus:ring-2 focus:ring-cyan-signal"
           placeholder="Buscar..."
           aria-label="Buscar documentos"
@@ -105,7 +200,10 @@ export function AdminDocumentsPage() {
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <select
             value={category}
-            onChange={(event) => setCategory(event.target.value)}
+            onChange={(event) => {
+              setCategory(event.target.value)
+              setPage(1)
+            }}
             className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3 text-sm"
           >
             <option value="">Todas las categorías</option>
@@ -113,7 +211,10 @@ export function AdminDocumentsPage() {
           </select>
           <select
             value={state}
-            onChange={(event) => setState(event.target.value)}
+            onChange={(event) => {
+              setState(event.target.value)
+              setPage(1)
+            }}
             className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3 text-sm"
           >
             <option value="">Todos los estados</option>
@@ -123,21 +224,32 @@ export function AdminDocumentsPage() {
         </div>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-sm">
+          <table className="w-full min-w-[960px] table-fixed text-left text-sm">
+            <colgroup>
+              <col className="w-[11%]" />
+              <col className="w-[24%]" />
+              <col className="w-[19%]" />
+              <col className="w-[7%]" />
+              <col className="w-[12%]" />
+              <col className="w-[10%]" />
+              <col className="w-[17%]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-stone-border text-xs text-warm-gray">
-                <th className="px-3 py-3 font-medium">Código</th>
-                <th className="px-3 py-3 font-medium">Nombre</th>
-                <th className="px-3 py-3 font-medium">Categoría</th>
-                <th className="px-3 py-3 font-medium">Estado</th>
-                <th className="px-3 py-3 font-medium">Estado de procesamiento</th>
-                <th className="px-3 py-3 font-medium">Última modificación</th>
-                <th className="px-3 py-3 text-right font-medium">Acciones</th>
+                <th className="px-2 py-3 font-medium">Código</th>
+                <th className="px-2 py-3 font-medium">Nombre</th>
+                <th className="px-2 py-3 font-medium">Categoría real / predicha</th>
+                <th className="px-2 py-3 font-medium">Estado</th>
+                <th className="px-2 py-3 font-medium">Estado de procesamiento</th>
+                <th className="px-2 py-3 font-medium">Última modificación</th>
+                <th className="whitespace-nowrap px-2 py-3 text-right font-medium">Acciones</th>
               </tr>
             </thead>
             <tbody>
               {documentsQuery.isLoading ? (
                 <tr><td colSpan={7} className="p-6 text-center text-sm text-warm-gray">Cargando documentos…</td></tr>
+              ) : documents.length === 0 ? (
+                <tr><td colSpan={7} className="p-6 text-center text-sm text-warm-gray">No se encontraron documentos.</td></tr>
               ) : documents.map((document) => (
                 <tr
                   key={document.id}
@@ -145,28 +257,73 @@ export function AdminDocumentsPage() {
                     document.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
                   }`}
                 >
-                  <td className="px-3 py-4 text-xs text-warm-gray">{document.code}</td>
-                  <td className="max-w-[280px] px-3 py-4 font-medium">{document.title}</td>
-                  <td className="px-3 py-4 text-warm-gray">{document.category}</td>
-                  <td className="px-3 py-4 capitalize">{document.status}</td>
-                  <td className="px-3 py-4 text-warm-gray">{document.processingState}</td>
-                  <td className="px-3 py-4 text-warm-gray">{document.modifiedAt}</td>
-                  <td className="px-3 py-4">
-                    <div className="flex justify-end gap-1">
+                  <td className="break-all px-2 py-4 text-xs text-warm-gray">{document.code}</td>
+                  <td className="whitespace-normal break-words px-2 py-4 font-medium">{document.title}</td>
+                  <td className="whitespace-normal break-words px-2 py-4">
+                    <p>{document.category}</p>
+                    <p className="mt-1 text-xs text-warm-gray">
+                      Predicción: {document.predictedCategory ?? 'Sin predicción'}
+                    </p>
+                  </td>
+                  <td className="break-words px-2 py-4 capitalize">{document.status}</td>
+                  <td className="break-words px-2 py-4 text-warm-gray">{document.processingState}</td>
+                  <td className="whitespace-nowrap px-2 py-4 text-warm-gray">{document.modifiedAt}</td>
+                  <td className="px-2 py-4">
+                    <div className="flex flex-wrap justify-end gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => openPrediction(document)}
+                        disabled={!document.predictedCategory}
+                        className="grid size-7 shrink-0 place-items-center rounded-md border border-cyan-signal/40 bg-cyan-signal/10 text-cyan-edge text-xs transition-colors hover:border-cyan-signal hover:bg-cyan-signal/20 disabled:opacity-40"
+                        aria-label={`Ver predicción de ${document.title}`}
+                        title={document.predictedCategory ? 'Ver predicción' : 'El documento aún no tiene predicción'}
+                      >
+                        ◒
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestReprocessing(document)}
+                        disabled={
+                          document.status === 'inactivo'
+                          || document.processingState === 'Pendiente de procesamiento'
+                          || document.processingState === 'Extrayendo texto'
+                          || document.processingState === 'Clasificando'
+                          || document.processingState === 'Preprocesando'
+                          || document.processingState === 'Generando representación'
+                          || reprocessMutation.isPending
+                        }
+                        className="grid size-7 shrink-0 place-items-center rounded-md border border-amber-300 bg-amber-50 text-amber-700 text-xs transition-colors hover:border-amber-400 hover:bg-amber-100 disabled:opacity-40"
+                        aria-label={`Reprocesar ${document.title}`}
+                        title={document.status === 'inactivo' ? 'Reactiva el documento para reprocesarlo' : 'Reprocesar'}
+                      >
+                        {reprocessMutation.isPending ? '…' : '↻'}
+                      </button>
                       {document.status === 'activo' && (
                         <Link
                           to={`/admin/documentos/${document.id}`}
-                          className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
-                          aria-label={`Ver detalles de ${document.title}`}
-                          title="Ver detalles"
+                          className="grid size-7 shrink-0 place-items-center rounded-md border border-cyan-signal/40 bg-cyan-signal/10 text-cyan-edge text-xs transition-colors hover:border-cyan-signal hover:bg-cyan-signal/20"
+                          aria-label={`Ver documento ${document.title}`}
+                          title="Ver documento"
                         >
-                          ◉
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="size-4"
+                          >
+                            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                            <circle cx="12" cy="12" r="2.5" />
+                          </svg>
                         </Link>
                       )}
                       <button
                         type="button"
                         onClick={() => openEdit(document)}
-                        className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
+                        className="grid size-7 shrink-0 place-items-center rounded-md border border-blue-300 bg-blue-50 text-blue-700 text-xs transition-colors hover:border-blue-400 hover:bg-blue-100"
                         aria-label={`Editar ${document.title}`}
                         title="Editar"
                       >
@@ -176,7 +333,7 @@ export function AdminDocumentsPage() {
                         type="button"
                         onClick={() => void deactivateDocument(document)}
                         disabled={document.status === 'inactivo'}
-                        className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
+                        className="grid size-7 shrink-0 place-items-center rounded-md border border-red-300 bg-red-50 text-red-700 text-xs transition-colors hover:border-red-400 hover:bg-red-100 disabled:opacity-40"
                         aria-label={`Inactivar ${document.title}`}
                         title={document.status === 'inactivo' ? 'El documento ya está inactivo' : 'Inactivar'}
                       >
@@ -188,12 +345,43 @@ export function AdminDocumentsPage() {
               ))}
             </tbody>
           </table>
+          <div className="flex flex-col gap-3 border-t border-stone-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-warm-gray">
+              {totalDocuments === 0
+                ? 'Sin documentos'
+                : `Mostrando ${(page - 1) * DOCUMENTS_PER_PAGE + 1}–${Math.min(
+                    page * DOCUMENTS_PER_PAGE,
+                    totalDocuments,
+                  )} de ${totalDocuments}`}
+            </p>
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1 || documentsQuery.isFetching}
+                className="min-h-9 rounded-full border border-stone-border px-4 text-sm disabled:opacity-40"
+              >
+                Anterior
+              </button>
+              <span className="text-sm text-warm-gray">
+                Página {page} de {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                disabled={page >= totalPages || documentsQuery.isFetching}
+                className="min-h-9 rounded-full border border-stone-border px-4 text-sm disabled:opacity-40"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       <Modal
         open={form !== null}
-        title={`Editar documento${editing ? `: ${editing.title}` : ''}`}
+        title={`Editar documento${editing ? `: ${editing.code}` : ''}`}
         onClose={closeEdit}
       >
         {form && (
@@ -237,8 +425,8 @@ export function AdminDocumentsPage() {
                 required
               />
             </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1.5 text-sm">
                 Autor
                 <input
                   value={form.author}
@@ -246,7 +434,7 @@ export function AdminDocumentsPage() {
                   className="min-h-10 rounded-inputs border border-stone-muted px-3"
                 />
               </label>
-              <label className="grid gap-1.5 text-sm">
+              <label className="grid min-w-0 gap-1.5 text-sm">
                 Categoría
                 <select
                   value={form.categoryId}
@@ -262,7 +450,7 @@ export function AdminDocumentsPage() {
                         : current,
                     )
                   }}
-                  className="min-h-10 rounded-inputs border border-stone-muted bg-pure-white px-3"
+                  className="min-h-10 w-full min-w-0 max-w-full truncate rounded-inputs border border-stone-muted bg-pure-white px-3"
                 >
                   <option value="">Sin categoría</option>
                   {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -307,8 +495,8 @@ export function AdminDocumentsPage() {
               Resumen
               <textarea
                 value={form.summary}
-                readOnly
-                className="min-h-20 resize-y rounded-inputs border border-stone-border bg-stone-canvas px-3 py-2 text-warm-gray"
+                onChange={(event) => updateForm('summary', event.target.value)}
+                className="min-h-32 resize-y rounded-inputs border border-stone-muted px-3 py-2"
               />
             </label>
             {error && <p role="alert" className="text-sm text-warm-gray">{error}</p>}
@@ -323,12 +511,127 @@ export function AdminDocumentsPage() {
               <button
                 type="submit"
                 disabled={mutation.isPending}
-                className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
+                className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
               >
                 {mutation.isPending ? 'Guardando…' : 'Guardar'}
               </button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={predictionDocument !== null}
+        title={`Predicción: ${predictionDocument?.code ?? ''}`}
+        onClose={closePrediction}
+      >
+        {predictionQuery.isLoading ? (
+          <p className="text-sm text-warm-gray">Cargando predicción…</p>
+        ) : predictionQuery.error ? (
+          <p role="alert" className="text-sm text-warm-gray">
+            {predictionQuery.error instanceof Error
+              ? predictionQuery.error.message
+              : 'No se pudo cargar la predicción.'}
+          </p>
+        ) : predictionQuery.data ? (
+          <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
+            <div className="rounded-inputs bg-stone-canvas p-4">
+              <p className="text-xs text-warm-gray">Categoría</p>
+              <p className="mt-1 font-medium text-ink-black">{predictionQuery.data.predictedCategory}</p>
+              <p className="mt-2 text-sm text-warm-gray">
+                Confianza: {(predictionQuery.data.confidence * 100).toFixed(1)}%
+                {predictionQuery.data.reviewSuggested && (
+                  <span className="ml-2 font-medium text-cyan-edge">Requiere revisión</span>
+                )}
+              </p>
+            </div>
+
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-warm-gray">Umbral de revisión</dt>
+                <dd className="mt-1">{(predictionQuery.data.reviewThreshold * 100).toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-warm-gray">Fecha de clasificación</dt>
+                <dd className="mt-1">{new Date(predictionQuery.data.classifiedAt).toLocaleString()}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-warm-gray">Modelo</dt>
+                <dd className="mt-1">{predictionQuery.data.model}</dd>
+              </div>
+            </dl>
+
+            <div>
+              <h3 className="text-sm font-medium">Probabilidad por categoría</h3>
+              <ul className="mt-2 divide-y divide-stone-border rounded-inputs border border-stone-border">
+                {Object.entries(predictionQuery.data.probabilities)
+                  .sort(([, first], [, second]) => second - first)
+                  .map(([name, probability]) => (
+                    <li key={name} className="flex justify-between gap-4 px-3 py-2 text-sm">
+                      <span>{name}</span>
+                      <span className="font-medium">{(probability * 100).toFixed(1)}%</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+
+            <details className="text-sm">
+              <summary className="cursor-pointer text-warm-gray">Parámetros del modelo</summary>
+              <pre className="mt-2 overflow-x-auto rounded-inputs bg-stone-canvas p-3 text-xs">
+                {JSON.stringify(predictionQuery.data.modelParameters, null, 2)}
+              </pre>
+              {predictionQuery.data.artifactHash && (
+                <p className="mt-2 break-all text-xs text-warm-gray">
+                  Hash del artefacto: {predictionQuery.data.artifactHash}
+                </p>
+              )}
+            </details>
+
+            <form onSubmit={assignRealCategory} className="space-y-3 border-t border-stone-border pt-4">
+              <div>
+                <h3 className="text-sm font-medium">Asignar categoría real</h3>
+                <p className="mt-1 text-sm text-warm-gray">
+                  ¿Deseas asignar una categoría real a este documento?
+                </p>
+                <p className="mt-1 text-xs text-warm-gray">
+                  Categoría actual: {predictionDocument?.category ?? 'Sin categoría'}. La predicción se conservará.
+                  {predictionDocument?.status === 'inactivo' && ' Reactiva el documento para asignar una categoría.'}
+                </p>
+              </div>
+              <select
+                value={categoryToAssign}
+                onChange={(event) => setCategoryToAssign(event.target.value)}
+                disabled={predictionDocument?.status === 'inactivo'}
+                className="min-h-10 w-full rounded-inputs border border-stone-muted bg-pure-white px-3 text-sm"
+              >
+                <option value="">Sin categoría</option>
+                {categories
+                  .filter((item) => item.status === 'activo')
+                  .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+              {predictionActionError && (
+                <p role="alert" className="text-sm text-warm-gray">{predictionActionError}</p>
+              )}
+              {predictionActionMessage && (
+                <p role="status" className="text-sm text-cyan-edge">{predictionActionMessage}</p>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={
+                    assignCategoryMutation.isPending
+                    || predictionDocument?.status === 'inactivo'
+                    || categoryToAssign === (predictionDocument?.categoryId ?? '')
+                  }
+                  className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
+                >
+                  {assignCategoryMutation.isPending ? 'Guardando…' : 'Asignar categoría real'}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <p className="text-sm text-warm-gray">No hay una predicción disponible para este documento.</p>
         )}
       </Modal>
     </section>

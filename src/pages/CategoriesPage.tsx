@@ -84,9 +84,9 @@ export function CategoriesPage() {
             <Link
               key={document.id}
               to={`${isAdminView ? '/admin/explorar/documentos' : '/documentos'}/${document.id}`}
-              className="rounded-cards border border-stone-border bg-pure-white p-5 transition-colors hover:border-stone-muted"
+              className="min-h-28 rounded-cards border border-stone-border bg-pure-white p-6 transition-colors hover:border-cyan-edge hover:bg-sky-wash/35"
             >
-              <h2 className="text-sm font-medium text-ink-black">{document.title}</h2>
+              <h2 className="text-sm font-normal text-ink-black">{document.title}</h2>
               <p className="mt-2 text-xs text-warm-gray">
                 {document.author} · {document.publishedYear}
               </p>

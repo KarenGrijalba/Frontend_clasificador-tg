@@ -111,7 +111,7 @@ export function AdminUsersPage() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-10 items-center rounded-full bg-soot px-4 text-sm text-pure-white"
+          className="inline-flex min-h-10 items-center rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
         >
           + Crear usuario
         </button>
@@ -181,7 +181,7 @@ export function AdminUsersPage() {
                     <button
                       type="button"
                       onClick={() => openEdit(account.id)}
-                      className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas"
+                      className="grid size-8 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray text-xs transition-colors hover:border-cyan-edge hover:text-cyan-edge"
                       aria-label={`Editar ${account.name}`}
                       title="Editar"
                     >
@@ -191,7 +191,7 @@ export function AdminUsersPage() {
                       type="button"
                       onClick={() => void markUserInactive(account.id)}
                       disabled={account.id === user?.id || account.status === 'inactivo'}
-                      className="grid size-8 place-items-center rounded-md border border-stone-border text-xs hover:bg-stone-canvas disabled:opacity-40"
+                      className="grid size-8 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray text-xs transition-colors hover:border-ink-black hover:text-ink-black disabled:opacity-40"
                       aria-label={`Inactivar ${account.name}`}
                       title={
                         account.id === user?.id
@@ -309,7 +309,7 @@ export function AdminUsersPage() {
             </button>
             <button
               type="submit"
-              className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
+              className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
             >
               Guardar
             </button>

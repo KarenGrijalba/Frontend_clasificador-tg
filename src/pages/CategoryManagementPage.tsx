@@ -89,7 +89,7 @@ export function CategoryManagementPage() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-10 items-center rounded-full bg-soot px-4 text-sm text-pure-white"
+          className="inline-flex min-h-10 items-center rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
         >
           + Crear categoría
         </button>
@@ -137,8 +137,8 @@ export function CategoryManagementPage() {
                 category.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
               }`}
             >
-              <div className="grid size-11 shrink-0 place-items-center rounded-md border border-stone-border">
-                □
+              <div className="grid size-11 shrink-0 place-items-center rounded-lg border border-stone-border bg-pure-white text-cyan-edge">
+                ◫
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm font-medium">{category.name}</h2>
@@ -165,7 +165,7 @@ export function CategoryManagementPage() {
                 <button
                   type="button"
                   onClick={() => openEdit(category)}
-                  className="grid size-9 place-items-center rounded-md border border-stone-border"
+                  className="grid size-9 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray transition-colors hover:border-cyan-edge hover:text-cyan-edge"
                   aria-label={`Editar ${category.name}`}
                   title="Editar"
                 >
@@ -175,7 +175,7 @@ export function CategoryManagementPage() {
                   type="button"
                   onClick={() => void changeCategoryStatus(category)}
                   disabled={category.status === 'inactivo'}
-                  className="grid size-9 place-items-center rounded-md border border-stone-border disabled:opacity-40"
+                  className="grid size-9 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray transition-colors hover:border-ink-black hover:text-ink-black disabled:opacity-40"
                   aria-label={`Inactivar ${category.name}`}
                   title={category.status === 'inactivo' ? 'La categoría ya está inactiva' : 'Inactivar'}
                 >
@@ -248,7 +248,7 @@ export function CategoryManagementPage() {
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
+              className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
             >
               {saveMutation.isPending ? 'Guardando…' : 'Guardar'}
             </button>

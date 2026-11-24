@@ -105,7 +105,7 @@ export function ProfilePage() {
         <div className="flex justify-end border-t border-stone-border pt-4">
           <button
             type="submit"
-            className="min-h-9 rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
+            className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
           >
             Guardar cambios
           </button>

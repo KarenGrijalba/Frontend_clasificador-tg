@@ -69,10 +69,10 @@ export function DocumentDetailPage() {
       <Link
         to={
           isAdminBrowse
-            ? `/admin/explorar/categorias/${document.categoryId}`
+              ? `/admin/explorar/categorias/${document.browseCategoryId}`
             : returnToAdmin
               ? '/admin/documentos'
-              : `/categorias/${document.categoryId}`
+                : `/categorias/${document.browseCategoryId}`
         }
         className="inline-flex min-h-9 items-center rounded-full border border-stone-border bg-pure-white px-4 text-sm text-warm-gray hover:text-ink-black"
       >
@@ -80,7 +80,9 @@ export function DocumentDetailPage() {
       </Link>
 
       <article className="mt-6 rounded-cards border border-stone-border bg-pure-white p-6 sm:p-8">
-        <p className="text-xs text-warm-gray">{document.category}</p>
+        <p className="text-xs text-warm-gray">
+          Categoría · {document.browseCategory}
+        </p>
         <h1 className="mt-2 font-display text-3xl leading-tight text-ink-black">
           {document.title}
         </h1>
@@ -104,12 +106,14 @@ export function DocumentDetailPage() {
           </div>}
           <div className="sm:col-span-2">
             <dt className="text-xs text-warm-gray">Palabras clave</dt>
-            <dd className="mt-1 text-sm">{document.keywords.join(', ')}</dd>
+            <dd className="mt-1 text-sm">
+              {document.keywords.length > 0 ? document.keywords.join(', ') : 'No disponible'}
+            </dd>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <dt className="text-xs text-warm-gray">Resumen</dt>
             <dd className="mt-1 max-w-4xl text-sm leading-6 text-warm-gray">
-              {document.summary || 'El backend aún no almacena un resumen para este documento.'}
+              {document.summary || 'No disponible'}
             </dd>
           </div>
         </dl>

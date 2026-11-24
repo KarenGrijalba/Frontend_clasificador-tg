@@ -1,4 +1,12 @@
-export type ProcessingStatus = 'pendiente' | 'procesando' | 'completado' | 'error'
+export type ProcessingStatus =
+  | 'Pendiente de procesamiento'
+  | 'Extrayendo texto'
+  | 'Clasificando'
+  | 'Preprocesando'
+  | 'Generando representación'
+  | 'Procesado'
+  | 'Error'
+  | 'Estado desconocido'
 export type DocumentStatus = 'activo' | 'inactivo'
 export type CategoryStatus = 'activo' | 'inactivo'
 
@@ -18,12 +26,34 @@ export interface ThesisDocument {
   author: string
   category: string
   categoryId: string
+  categoryIsPredicted?: boolean
+  predictedCategoryId?: string
+  browseCategory: string
+  browseCategoryId: string
+  predictedCategory?: string
+  predictionConfidence?: number | null
+  reviewSuggested?: boolean | null
   status: DocumentStatus
-  processingState: 'Sin iniciar' | 'En cola' | 'Procesando' | 'Clasificado' | 'Con errores'
+  processingState: ProcessingStatus
   modifiedAt: string
+  uploadedAt?: string
   publishedYear: number
   pages: number
   keywords: string[]
   summary: string
   pdfUrl?: string
+}
+
+export interface ThesisPrediction {
+  code: string
+  predictedCategoryId: number
+  predictedCategory: string
+  model: string
+  modelParameters: Record<string, unknown>
+  probabilities: Record<string, number>
+  confidence: number
+  reviewThreshold: number
+  reviewSuggested: boolean
+  artifactHash: string | null
+  classifiedAt: string
 }

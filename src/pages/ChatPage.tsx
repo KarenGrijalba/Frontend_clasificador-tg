@@ -16,7 +16,7 @@ export function ChatPage() {
             </p>
             <Link
               to="/explorar"
-              className="mt-4 inline-flex min-h-9 items-center rounded-full bg-cyan-signal px-4 text-sm text-pure-white"
+              className="mt-4 inline-flex min-h-9 items-center rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
             >
               Explorar documentos
             </Link>

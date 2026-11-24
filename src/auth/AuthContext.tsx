@@ -6,12 +6,14 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  AUTH_SESSION_EXPIRED_EVENT,
   ApiError,
   apiRequest,
   clearAccessToken,
   getAccessToken,
   setAccessToken,
 } from '../services/apiClient'
+import { useQueryClient } from '@tanstack/react-query'
 
 export type UserRole = 'consultor' | 'administrador'
 export type UserStatus = 'activo' | 'inactivo'
@@ -76,10 +78,26 @@ function toAppUser(user: ApiUser): AppUser {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const [user, setUser] = useState<AppUser | null>(null)
   const [users, setUsers] = useState<AppUser[]>([])
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState<string | null>(null)
+
+  useEffect(() => {
+    function handleSessionExpired() {
+      clearAccessToken()
+      setUser(null)
+      setUsers([])
+      setSessionError('Tu sesión expiró o dejó de ser válida. Inicia sesión nuevamente.')
+      queryClient.clear()
+    }
+
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired)
+    }
+  }, [queryClient])
 
   useEffect(() => {
     if (!getAccessToken()) {
@@ -141,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAccessToken()
       setUser(null)
       setUsers([])
+      queryClient.clear()
     }
   }
 

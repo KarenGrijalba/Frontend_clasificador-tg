@@ -88,7 +88,7 @@ export function RegisterPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-10 w-full rounded-full bg-cyan-signal px-4 text-sm font-medium text-pure-white disabled:opacity-50"
+            className="min-h-10 w-full rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
           >
             {submitting ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>

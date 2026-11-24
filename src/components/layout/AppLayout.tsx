@@ -4,11 +4,11 @@ import { useAuth } from '../../auth/AuthContext'
 
 function Icon({ name }: { name: 'explore' | 'upload' | 'document' | 'category' | 'chat' | 'users' | 'menu' }) {
   const paths = {
-    explore: 'M4 4h16v16H4z M8 8h8v8H8z',
+    explore: 'M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15zm5.5-2l5 5',
     upload: 'M12 16V4m0 0L7 9m5-5 5 5M5 20h14',
     document: 'M7 3h7l4 4v14H7z M14 3v5h5',
     category: 'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z',
-    chat: 'M21 12a8 8 0 01-8 8H7l-4 2 1.5-5A8 8 0 1112 4h1a8 8 0 018 8z',
+    chat: 'M4 5h16v11H9l-5 4v-4H4zM8 9h8M8 12h5',
     users: 'M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m6-10a4 4 0 100-8 4 4 0 000 8zm7-7a4 4 0 010 7m3 10v-2a4 4 0 00-3-3.87',
     menu: 'M4 6h16M4 12h16M4 18h16',
   }
@@ -16,10 +16,7 @@ function Icon({ name }: { name: 'explore' | 'upload' | 'document' | 'category' |
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
       {name === 'explore' ? (
-        <>
-          <circle cx="12" cy="12" r="8" />
-          <path d={paths.explore} />
-        </>
+        <path d={paths.explore} />
       ) : (
         <path d={paths[name]} />
       )}
@@ -78,7 +75,7 @@ export function AppLayout() {
         }`}
       >
         <div className="flex h-20 items-center border-b border-stone-border px-5">
-          <span className="text-sm font-medium leading-tight">
+          <span className="text-base font-bold leading-snug text-cyan-edge">
             Sistema de clasificación
             <br />
             de trabajos de grado
@@ -102,7 +99,7 @@ export function AppLayout() {
                   (item.to === '/admin/documentos' &&
                     location.pathname.startsWith('/admin/documentos/')) ||
                   (item.to === '/documentos' && location.pathname.startsWith('/documentos/'))
-                    ? 'border border-stone-border bg-stone-canvas font-medium text-ink-black'
+                    ? 'border border-stone-border bg-sky-wash/60 font-medium text-ink-black'
                     : 'text-warm-gray hover:bg-stone-canvas hover:text-ink-black'
                 }`
               }

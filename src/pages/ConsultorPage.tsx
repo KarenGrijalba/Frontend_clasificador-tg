@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { Button } from '../components/ui/Button'
 import { getCategories, searchDocuments } from '../services/clasificadorApi'
 
 export function ConsultorPage() {
@@ -24,10 +22,6 @@ export function ConsultorPage() {
   )
   const matchingDocuments = documentsQuery.data ?? []
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-  }
-
   return (
     <section className="mx-auto max-w-3xl py-6 sm:py-12">
       <div className="mb-8 text-center">
@@ -40,21 +34,16 @@ export function ConsultorPage() {
         </p>
       </div>
 
-      <form onSubmit={submit} className="rounded-cards border border-stone-border bg-pure-white p-3 shadow-md">
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="min-h-11 flex-1 rounded-inputs border border-transparent px-4 text-sm text-ink-black placeholder:text-warm-gray focus:border-cyan-signal focus:outline-none focus:ring-2 focus:ring-cyan-signal"
-            placeholder="Buscar trabajos de grado"
-            aria-label="Buscar trabajos de grado"
-          />
-          <Button type="submit" variant="primary" className="min-h-11 px-6">
-            Buscar
-          </Button>
-        </div>
-      </form>
+      <div className="rounded-cards border border-stone-border bg-pure-white p-3 shadow-md">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="min-h-11 w-full rounded-inputs border border-transparent px-4 text-sm text-ink-black placeholder:text-warm-gray focus:border-cyan-signal focus:outline-none focus:ring-2 focus:ring-cyan-signal"
+          placeholder="Buscar trabajos de grado"
+          aria-label="Buscar trabajos de grado"
+        />
+      </div>
 
       <div className="mt-8 space-y-8">
         {(categoriesQuery.error || documentsQuery.error) && (
@@ -81,9 +70,9 @@ export function ConsultorPage() {
                       `${isAdminView ? '/admin/explorar/categorias' : '/categorias'}/${category.id}`,
                     )
                   }
-                  className="rounded-cards border border-stone-border bg-pure-white p-5 text-left transition-colors hover:border-stone-muted"
+                  className="min-h-32 rounded-cards border border-stone-border bg-pure-white p-6 text-left transition-colors hover:border-cyan-edge hover:bg-sky-wash/35"
                 >
-                  <span className="block text-sm font-medium">{category.name}</span>
+                  <span className="block text-sm font-normal">{category.name}</span>
                   <span className="mt-1 block text-xs text-warm-gray">
                     {category.count} documentos
                   </span>
@@ -119,7 +108,7 @@ export function ConsultorPage() {
                   >
                     <span className="block text-sm font-medium">{document.title}</span>
                     <span className="mt-1 block text-xs text-warm-gray">
-                      {document.author} · {document.category} · {document.publishedYear}
+                      {document.author} · {document.categoryIsPredicted ? 'Predicción: ' : ''}{document.category} · {document.publishedYear}
                     </span>
                   </button>
                 ))}
