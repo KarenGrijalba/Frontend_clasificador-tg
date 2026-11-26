@@ -45,8 +45,8 @@ export function AppLayout() {
       ]
 
   return (
-    <div className="min-h-screen bg-stone-canvas text-ink-black">
-      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center border-b border-stone-border bg-pure-white px-4 lg:hidden">
+    <div className="app-shell min-h-screen text-ink-black">
+      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center border-b border-stone-border/80 bg-white/90 px-4 shadow-sm backdrop-blur-xl lg:hidden">
         <button
           type="button"
           className="grid size-10 place-items-center rounded-full border border-stone-border"
@@ -70,15 +70,17 @@ export function AppLayout() {
       )}
 
       <aside
-        className={`fixed bottom-0 left-0 top-0 z-50 flex w-64 flex-col border-r border-stone-border bg-pure-white transition-transform lg:z-20 lg:translate-x-0 ${
+        className={`fixed bottom-0 left-0 top-0 z-50 flex w-64 flex-col border-r border-stone-border/80 bg-white/90 shadow-xl shadow-slate-900/5 backdrop-blur-xl transition-transform lg:z-20 lg:translate-x-0 ${
           menuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-20 items-center border-b border-stone-border px-5">
-          <span className="text-base font-bold leading-snug text-cyan-edge">
-            Sistema de clasificación
-            <br />
-            de trabajos de grado
+        <div className="flex h-20 items-center gap-3 border-b border-stone-border/80 px-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-blue-600 text-xs font-extrabold tracking-wide text-white shadow-lg shadow-blue-600/25">
+            TG
+          </span>
+          <span className="text-sm font-bold leading-snug tracking-tight text-slate-900">
+            Clasificador
+            <span className="block text-xs font-medium text-slate-500">Trabajos de grado</span>
           </span>
         </div>
 
@@ -99,8 +101,8 @@ export function AppLayout() {
                   (item.to === '/admin/documentos' &&
                     location.pathname.startsWith('/admin/documentos/')) ||
                   (item.to === '/documentos' && location.pathname.startsWith('/documentos/'))
-                    ? 'border border-stone-border bg-sky-wash/60 font-medium text-ink-black'
-                    : 'text-warm-gray hover:bg-stone-canvas hover:text-ink-black'
+                    ? 'border border-blue-100 bg-blue-50 font-semibold text-blue-700 shadow-sm'
+                    : 'text-slate-600 hover:bg-blue-50 hover:text-blue-700'
                 }`
               }
             >
@@ -110,14 +112,26 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="space-y-1 border-t border-stone-border p-3">
+        <div className="flex items-center gap-2 border-t border-stone-border p-3">
           <NavLink
             to="/perfil"
             onClick={() => setMenuOpen(false)}
-            className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm text-warm-gray hover:bg-stone-canvas hover:text-ink-black"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2.5 text-sm text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-700"
           >
-            <span className="grid size-7 place-items-center rounded-full border border-stone-border">
-              <span className="size-3 rounded-full border border-warm-gray" />
+            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-blue-200 bg-blue-50 text-blue-700">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-4"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+              </svg>
             </span>
             <span className="min-w-0">
               <span className="block truncate">{user?.name}</span>
@@ -127,15 +141,29 @@ export function AppLayout() {
           <button
             type="button"
             onClick={() => { void logout().catch(() => undefined) }}
-            className="w-full rounded-md px-3 py-2 text-left text-sm text-warm-gray hover:bg-stone-canvas hover:text-ink-black"
+            className="grid size-9 shrink-0 place-items-center rounded-md text-red-600 transition-colors hover:bg-red-50 hover:text-red-700"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
           >
-            Cerrar sesión
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-6"
+              aria-hidden="true"
+            >
+              <path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6" />
+              <path d="M8 12h13m-5-5 5 5-5 5" />
+            </svg>
           </button>
         </div>
       </aside>
 
       <main className="min-h-screen pt-16 lg:ml-64 lg:pt-0">
-        <div className="mx-auto max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10 lg:py-10">
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:px-10 lg:py-10">
           <Outlet />
         </div>
       </main>

@@ -45,15 +45,16 @@ export function RegisterPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-stone-canvas px-4 py-10">
-      <section className="w-full max-w-md rounded-cards border border-stone-border bg-pure-white p-6 sm:p-8">
-        <p className="text-sm text-warm-gray">Sistema de clasificación de trabajos de grado</p>
-        <h1 className="mt-3 font-display text-3xl text-ink-black">Crear cuenta</h1>
-        <p className="mt-2 text-sm text-warm-gray">
-          El registro crea una cuenta con el rol de consultor.
-        </p>
+    <main className="app-shell grid min-h-screen place-items-center px-4 py-10">
+      <section className="w-full max-w-md overflow-hidden rounded-[2rem] border border-blue-100 bg-white shadow-2xl shadow-blue-900/10">
+        <div className="bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 px-6 py-7 text-center text-white sm:px-9 sm:py-9">
+          <span className="mx-auto grid size-12 place-items-center rounded-2xl border border-white/20 bg-white/10 text-sm font-extrabold tracking-wide">TG</span>
+          <p className="mt-4 text-xs font-bold uppercase tracking-[0.18em] text-blue-100">Biblioteca académica</p>
+          <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Crear cuenta</h1>
+          <p className="mt-3 text-sm leading-6 text-blue-50/90 sm:text-base">El registro crea una cuenta con el rol de consultor.</p>
+        </div>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form onSubmit={submit} className="space-y-4 p-6 sm:p-8">
           <label className="grid gap-1.5 text-sm">
             Nombre
             <input
@@ -189,13 +190,13 @@ export function RegisterPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-10 w-full rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
+            className="min-h-10 w-full rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover disabled:opacity-50"
           >
             {submitting ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-warm-gray">
+        <p className="mx-6 mb-6 mt-5 text-center text-sm text-warm-gray sm:mx-8">
           ¿Ya tienes cuenta?{' '}
           <Link to="/login" className="text-cyan-edge hover:underline">
             Inicia sesión

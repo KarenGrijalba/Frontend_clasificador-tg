@@ -1,8 +1,8 @@
 export type ProcessingStatus =
   | 'Pendiente de procesamiento'
+  | 'Validando'
   | 'Extrayendo texto'
   | 'Clasificando'
-  | 'Preprocesando'
   | 'Generando representación'
   | 'Procesado'
   | 'Error'

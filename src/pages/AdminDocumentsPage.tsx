@@ -13,6 +13,9 @@ import {
 } from '../services/clasificadorApi'
 import type { ThesisDocument } from '../types/document'
 import { Modal } from '../components/ui/Modal'
+import { PageHero } from '../components/ui/PageHero'
+import { Toast } from '../components/ui/Toast'
+import { formatDateForDisplay, toDateInputValue } from '../utils/date'
 
 const DOCUMENTS_PER_PAGE = 20
 
@@ -31,6 +34,21 @@ export function AdminDocumentsPage() {
   const [operationMessage, setOperationMessage] = useState('')
   const [error, setError] = useState('')
   const queryClient = useQueryClient()
+  async function invalidateDocumentData(code?: string) {
+    const invalidations = [
+      queryClient.invalidateQueries({ queryKey: ['admin-documents'], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: ['admin-categories'], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: ['categories'], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: ['documents'], refetchType: 'all' }),
+    ]
+    if (code) {
+      invalidations.push(
+        queryClient.invalidateQueries({ queryKey: ['document', code], refetchType: 'all' }),
+      )
+    }
+    await Promise.all(invalidations)
+  }
+
   const documentsQuery = useQuery({
     queryKey: ['admin-documents', query, category, state, page],
     queryFn: () => getAdminDocuments(query, category, state, page, DOCUMENTS_PER_PAGE),
@@ -61,14 +79,31 @@ export function AdminDocumentsPage() {
         await setDocumentActive(document.code, false)
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-documents'] }),
+    onSettled: () => invalidateDocumentData(),
+  })
+  const deactivateMutation = useMutation({
+    mutationFn: (document: ThesisDocument) => setDocumentActive(document.code, false),
+    onMutate: () => {
+      setOperationError('')
+      setOperationMessage('')
+    },
+    onSuccess: async (_result, document) => {
+      await invalidateDocumentData(document.code)
+      setOperationMessage(`El documento ${document.code} se inactivó correctamente.`)
+    },
+    onError: (deactivationError) => {
+      setOperationError(
+        deactivationError instanceof Error
+          ? deactivationError.message
+          : 'No se pudo inactivar el documento.',
+      )
+    },
   })
   const reprocessMutation = useMutation({
     mutationFn: reprocessDocument,
     onSuccess: async (_result, code) => {
       setOperationMessage(`El documento ${code} se reprocesó correctamente.`)
-      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
-      await queryClient.invalidateQueries({ queryKey: ['document', code] })
+      await invalidateDocumentData(code)
       await queryClient.invalidateQueries({ queryKey: ['document-prediction', code] })
     },
     onError: (reprocessError) => {
@@ -85,8 +120,7 @@ export function AdminDocumentsPage() {
     onSuccess: async (document) => {
       setPredictionDocument(document)
       setPredictionActionMessage('La categoría real se asignó correctamente.')
-      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
-      await queryClient.invalidateQueries({ queryKey: ['document', document.code] })
+      await invalidateDocumentData(document.code)
     },
   })
 
@@ -113,16 +147,6 @@ export function AdminDocumentsPage() {
   function closeEdit() {
     setEditing(null)
     setForm(null)
-  }
-
-  async function deactivateDocument(document: ThesisDocument) {
-    setError('')
-    try {
-      await setDocumentActive(document.code, false)
-      await queryClient.invalidateQueries({ queryKey: ['admin-documents'] })
-    } catch (deactivationError) {
-      setError(deactivationError instanceof Error ? deactivationError.message : 'No se pudo inactivar el documento.')
-    }
   }
 
   async function saveEdit(event: FormEvent) {
@@ -168,15 +192,19 @@ export function AdminDocumentsPage() {
   }
 
   return (
-    <section>
-      <div className="mb-6">
-        <p className="text-sm text-warm-gray">Administración</p>
-        <h1 className="mt-2 font-display text-3xl text-ink-black">Documentos</h1>
-      </div>
+    <section className="mx-auto w-full max-w-6xl">
+      <PageHero
+        eyebrow="Administración · Biblioteca"
+        title="Gestión de documentos"
+        description="Busca, revisa y administra los trabajos de grado de la plataforma."
+      />
 
       {error && <p role="alert" className="mb-4 text-sm text-warm-gray">{error}</p>}
-      {operationError && <p role="alert" className="mb-4 text-sm text-warm-gray">{operationError}</p>}
-      {operationMessage && <p role="status" className="mb-4 text-sm text-cyan-edge">{operationMessage}</p>}
+      {operationError ? (
+        <Toast message={operationError} variant="error" onDismiss={() => setOperationError('')} />
+      ) : operationMessage ? (
+        <Toast message={operationMessage} variant="success" onDismiss={() => setOperationMessage('')} />
+      ) : null}
       {(documentsQuery.error || categoriesQuery.error) && (
         <p role="alert" className="mb-4 text-sm text-warm-gray">
           {(documentsQuery.error ?? categoriesQuery.error) instanceof Error
@@ -254,20 +282,20 @@ export function AdminDocumentsPage() {
                 <tr
                   key={document.id}
                   className={`border-b border-stone-border last:border-b-0 ${
-                    document.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
+                    document.status === 'inactivo' ? 'bg-stone-canvas' : ''
                   }`}
                 >
-                  <td className="break-all px-2 py-4 text-xs text-warm-gray">{document.code}</td>
-                  <td className="whitespace-normal break-words px-2 py-4 font-medium">{document.title}</td>
-                  <td className="whitespace-normal break-words px-2 py-4">
+                  <td className={`break-all px-2 py-4 text-xs text-warm-gray ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>{document.code}</td>
+                  <td className={`whitespace-normal break-words px-2 py-4 font-medium ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>{document.title}</td>
+                  <td className={`whitespace-normal break-words px-2 py-4 ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>
                     <p>{document.category}</p>
                     <p className="mt-1 text-xs text-warm-gray">
                       Predicción: {document.predictedCategory ?? 'Sin predicción'}
                     </p>
                   </td>
-                  <td className="break-words px-2 py-4 capitalize">{document.status}</td>
-                  <td className="break-words px-2 py-4 text-warm-gray">{document.processingState}</td>
-                  <td className="whitespace-nowrap px-2 py-4 text-warm-gray">{document.modifiedAt}</td>
+                  <td className={`break-words px-2 py-4 capitalize ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>{document.status}</td>
+                  <td className={`break-words px-2 py-4 text-warm-gray ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>{document.processingState}</td>
+                  <td className={`whitespace-nowrap px-2 py-4 text-warm-gray ${document.status === 'inactivo' ? 'opacity-50' : ''}`}>{document.modifiedAt}</td>
                   <td className="px-2 py-4">
                     <div className="flex flex-wrap justify-end gap-0.5">
                       <button
@@ -286,9 +314,9 @@ export function AdminDocumentsPage() {
                         disabled={
                           document.status === 'inactivo'
                           || document.processingState === 'Pendiente de procesamiento'
+                          || document.processingState === 'Validando'
                           || document.processingState === 'Extrayendo texto'
                           || document.processingState === 'Clasificando'
-                          || document.processingState === 'Preprocesando'
                           || document.processingState === 'Generando representación'
                           || reprocessMutation.isPending
                         }
@@ -331,13 +359,36 @@ export function AdminDocumentsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deactivateDocument(document)}
-                        disabled={document.status === 'inactivo'}
+                        onClick={() => deactivateMutation.mutate(document)}
+                        disabled={document.status === 'inactivo' || deactivateMutation.isPending}
                         className="grid size-7 shrink-0 place-items-center rounded-md border border-red-300 bg-red-50 text-red-700 text-xs transition-colors hover:border-red-400 hover:bg-red-100 disabled:opacity-40"
-                        aria-label={`Inactivar ${document.title}`}
-                        title={document.status === 'inactivo' ? 'El documento ya está inactivo' : 'Inactivar'}
+                        aria-label={
+                          deactivateMutation.isPending && deactivateMutation.variables.code === document.code
+                            ? `Inactivando ${document.title}`
+                            : `Inactivar ${document.title}`
+                        }
+                        aria-busy={deactivateMutation.isPending && deactivateMutation.variables.code === document.code}
+                        title={
+                          document.status === 'inactivo'
+                            ? 'El documento ya está inactivo'
+                            : deactivateMutation.isPending && deactivateMutation.variables.code === document.code
+                              ? 'Inactivando…'
+                              : 'Inactivar'
+                        }
                       >
-                        ×
+                        {deactivateMutation.isPending && deactivateMutation.variables.code === document.code ? (
+                          <>
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              className="size-3.5 animate-spin"
+                            >
+                              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+                              <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" />
+                            </svg>
+                          </>
+                        ) : '×'}
                       </button>
                     </div>
                   </td>
@@ -416,6 +467,15 @@ export function AdminDocumentsPage() {
                 />
               </label>
             </div>
+            <label className="grid gap-1.5 text-sm">
+              Fecha de carga
+              <input
+                type="date"
+                value={toDateInputValue(form.uploadedAt)}
+                readOnly
+                className="min-h-10 rounded-inputs border border-stone-border bg-stone-canvas px-3 text-warm-gray"
+              />
+            </label>
             <label className="grid gap-1.5 text-sm">
               Nombre del documento
               <input
@@ -511,7 +571,7 @@ export function AdminDocumentsPage() {
               <button
                 type="submit"
                 disabled={mutation.isPending}
-                className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
+                className="min-h-9 rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover disabled:opacity-50"
               >
                 {mutation.isPending ? 'Guardando…' : 'Guardar'}
               </button>
@@ -623,7 +683,7 @@ export function AdminDocumentsPage() {
                     || predictionDocument?.status === 'inactivo'
                     || categoryToAssign === (predictionDocument?.categoryId ?? '')
                   }
-                  className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
+                  className="min-h-9 rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover disabled:opacity-50"
                 >
                   {assignCategoryMutation.isPending ? 'Guardando…' : 'Asignar categoría real'}
                 </button>

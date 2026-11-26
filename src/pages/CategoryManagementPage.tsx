@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { getAdminCategories, saveCategory, setCategoryActive } from '../services/clasificadorApi'
 import { Modal } from '../components/ui/Modal'
+import { PageHero } from '../components/ui/PageHero'
+import { Toast } from '../components/ui/Toast'
 import type { CategoryStatus, ThesisCategory } from '../types/document'
 
 export function CategoryManagementPage() {
@@ -14,7 +16,16 @@ export function CategoryManagementPage() {
   const [description, setDescription] = useState('')
   const [status, setStatus] = useState<CategoryStatus>('activo')
   const [error, setError] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
   const queryClient = useQueryClient()
+  async function invalidateCategoryData() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin-categories'], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: ['categories'], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: ['documents'], refetchType: 'all' }),
+    ])
+  }
+
   const categoriesQuery = useQuery({ queryKey: ['admin-categories'], queryFn: getAdminCategories })
   const categories = categoriesQuery.data ?? []
   const saveMutation = useMutation({
@@ -24,9 +35,26 @@ export function CategoryManagementPage() {
         await setCategoryActive(editing.id, status === 'activo')
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-categories'] }),
+    onSettled: invalidateCategoryData,
   })
-
+  const deactivateMutation = useMutation({
+    mutationFn: (category: ThesisCategory) => setCategoryActive(category.id, false),
+    onMutate: () => {
+      setError('')
+      setStatusMessage('')
+    },
+    onSuccess: async (_result, category) => {
+      await invalidateCategoryData()
+      setStatusMessage(`La categoría “${category.name}” se inactivó correctamente.`)
+    },
+    onError: (statusError) => {
+      setError(
+        statusError instanceof Error
+          ? statusError.message
+          : 'No se pudo inactivar la categoría.',
+      )
+    },
+  })
   const filtered = categories.filter((category) =>
     `${category.name} ${category.description}`.toLowerCase().includes(query.trim().toLowerCase()) &&
     (!statusFilter || category.status === statusFilter),
@@ -69,33 +97,29 @@ export function CategoryManagementPage() {
     }
   }
 
-  async function changeCategoryStatus(category: ThesisCategory) {
-    setError('')
-    try {
-      await setCategoryActive(category.id, false)
-      await queryClient.invalidateQueries({ queryKey: ['admin-categories'] })
-    } catch (statusError) {
-      setError(statusError instanceof Error ? statusError.message : 'No se pudo inactivar la categoría.')
-    }
-  }
-
   return (
-    <section>
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-warm-gray">Administración</p>
-          <h1 className="mt-2 font-display text-3xl text-ink-black">Gestión de categorías</h1>
-        </div>
+    <section className="mx-auto w-full max-w-6xl">
+      <PageHero
+        eyebrow="Administración · Organización"
+        title="Gestión de categorías"
+        description="Organiza las áreas temáticas y mantén actualizada la biblioteca."
+      />
+      <div className="-mt-5 mb-5 flex justify-end">
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-10 items-center rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
+          className="inline-flex min-h-10 items-center rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover"
         >
           + Crear categoría
         </button>
       </div>
 
-      {error && <p role="alert" className="mb-4 text-sm text-warm-gray">{error}</p>}
+      {error && !formOpen && (
+        <Toast message={error} variant="error" onDismiss={() => setError('')} />
+      )}
+      {statusMessage && (
+        <Toast message={statusMessage} variant="success" onDismiss={() => setStatusMessage('')} />
+      )}
       {categoriesQuery.error && (
         <p role="alert" className="mb-4 text-sm text-warm-gray">
           {categoriesQuery.error instanceof Error ? categoriesQuery.error.message : 'No se pudieron cargar las categorías.'}
@@ -123,7 +147,7 @@ export function CategoryManagementPage() {
           </select>
         </div>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4">
           {categoriesQuery.isLoading ? (
             <p className="py-8 text-center text-sm text-warm-gray">Cargando categorías…</p>
           ) : filtered.length === 0 ? (
@@ -133,31 +157,45 @@ export function CategoryManagementPage() {
           ) : filtered.map((category) => (
             <div
               key={category.id}
-              className={`flex items-center gap-4 border-b border-stone-border py-4 last:border-b-0 ${
-                category.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
+              className={`flex items-center gap-4 border-b border-stone-border px-3 py-4 last:border-b-0 ${
+                category.status === 'inactivo' ? 'bg-stone-canvas' : ''
               }`}
             >
-              <div className="grid size-11 shrink-0 place-items-center rounded-lg border border-stone-border bg-pure-white text-cyan-edge">
-                ◫
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-medium">{category.name}</h2>
-                <p className="mt-1 truncate text-xs text-warm-gray">
-                  {category.description}
-                </p>
-                <p className="mt-1 text-xs text-warm-gray">
-                  {category.count} documentos
-                </p>
-                <p className="mt-1 text-xs text-warm-gray">
-                  Modificada: {category.modifiedAt}
-                </p>
+              <div className={`flex min-w-0 flex-1 items-center gap-4 ${category.status === 'inactivo' ? 'opacity-50' : ''}`}>
+                <div className="grid size-11 shrink-0 place-items-center rounded-lg border border-stone-border bg-pure-white text-cyan-edge">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7.5V6.25A2.25 2.25 0 0 1 5.25 4h4.5l2 2h7A2.25 2.25 0 0 1 21 8.25v9.5A2.25 2.25 0 0 1 18.75 20h-13.5A2.25 2.25 0 0 1 3 17.75z" />
+                    <path d="M3 9h18" />
+                  </svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-medium">{category.name}</h2>
+                  <p className="mt-1 truncate text-xs text-warm-gray">
+                    {category.description}
+                  </p>
+                  <p className="mt-1 text-xs text-warm-gray">
+                    {category.count} documentos
+                  </p>
+                  <p className="mt-1 text-xs text-warm-gray">
+                    Modificada: {category.modifiedAt}
+                  </p>
+                </div>
               </div>
               <div className="flex gap-1">
                 <span
                   className={`mr-2 self-center rounded-full border px-3 py-1 text-xs ${
                     category.status === 'activo'
                       ? 'border-stone-border text-ink-black'
-                      : 'border-stone-muted bg-stone-canvas text-warm-gray'
+                      : 'border-stone-muted bg-pure-white text-warm-gray opacity-50'
                   }`}
                 >
                   {category.status === 'activo' ? 'Activa' : 'Inactiva'}
@@ -165,7 +203,7 @@ export function CategoryManagementPage() {
                 <button
                   type="button"
                   onClick={() => openEdit(category)}
-                  className="grid size-9 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray transition-colors hover:border-cyan-edge hover:text-cyan-edge"
+                  className="grid size-9 place-items-center rounded-md border border-blue-300 bg-blue-50 text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-100"
                   aria-label={`Editar ${category.name}`}
                   title="Editar"
                 >
@@ -173,13 +211,36 @@ export function CategoryManagementPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void changeCategoryStatus(category)}
-                  disabled={category.status === 'inactivo'}
-                  className="grid size-9 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray transition-colors hover:border-ink-black hover:text-ink-black disabled:opacity-40"
-                  aria-label={`Inactivar ${category.name}`}
-                  title={category.status === 'inactivo' ? 'La categoría ya está inactiva' : 'Inactivar'}
+                  onClick={() => deactivateMutation.mutate(category)}
+                  disabled={category.status === 'inactivo' || deactivateMutation.isPending}
+                  className="grid size-9 shrink-0 place-items-center rounded-md border border-red-300 bg-red-50 text-red-700 text-xs transition-colors hover:border-red-400 hover:bg-red-100 disabled:opacity-40"
+                  aria-label={
+                    deactivateMutation.isPending && deactivateMutation.variables.id === category.id
+                      ? `Inactivando ${category.name}`
+                      : `Inactivar ${category.name}`
+                  }
+                  aria-busy={deactivateMutation.isPending && deactivateMutation.variables.id === category.id}
+                  title={
+                    category.status === 'inactivo'
+                      ? 'La categoría ya está inactiva'
+                      : deactivateMutation.isPending && deactivateMutation.variables.id === category.id
+                        ? 'Inactivando…'
+                        : 'Inactivar'
+                  }
                 >
-                  ×
+                  {deactivateMutation.isPending && deactivateMutation.variables.id === category.id ? (
+                    <>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="size-4 animate-spin"
+                      >
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" />
+                      </svg>
+                    </>
+                  ) : '×'}
                 </button>
               </div>
             </div>
@@ -248,7 +309,7 @@ export function CategoryManagementPage() {
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge disabled:opacity-50"
+              className="min-h-9 rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover disabled:opacity-50"
             >
               {saveMutation.isPending ? 'Guardando…' : 'Guardar'}
             </button>

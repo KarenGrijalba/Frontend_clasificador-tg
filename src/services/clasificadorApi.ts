@@ -1,5 +1,6 @@
 import type { ThesisCategory, ThesisDocument, ThesisPrediction } from '../types/document'
 import { apiRequest, apiUpload } from './apiClient'
+import { toDateInputValue } from '../utils/date'
 
 interface ApiDocument {
   codigo: string
@@ -59,21 +60,23 @@ interface ApiCategory {
 function mapDocument(document: ApiDocument): ThesisDocument {
   const stage = document.etapa_procesamiento?.toLowerCase() ?? ''
   const processingStages: Record<string, ThesisDocument['processingState']> = {
+    validacion: 'Validando',
     extraccion: 'Extrayendo texto',
     clasificacion: 'Clasificando',
-    preprocesamiento: 'Preprocesando',
     representacion: 'Generando representación',
   }
-  const processingState: ThesisDocument['processingState'] =
-    document.estado === 'uploaded'
-      ? 'Pendiente de procesamiento'
-      : document.estado === 'processed'
-        ? 'Procesado'
-        : document.estado === 'error' || document.error_procesamiento
-          ? 'Error'
-          : document.estado === 'processing'
-            ? processingStages[stage] ?? 'Estado desconocido'
-            : 'Estado desconocido'
+  let processingState: ThesisDocument['processingState'] = 'Estado desconocido'
+  if (document.estado === 'processed') {
+    processingState = 'Procesado'
+  } else if (document.estado === 'error' || document.error_procesamiento) {
+    processingState = 'Error'
+  } else if (stage === 'validacion') {
+    processingState = 'Validando'
+  } else if (document.estado === 'uploaded') {
+    processingState = 'Pendiente de procesamiento'
+  } else if (document.estado === 'processing' || document.estado === 'procesando') {
+    processingState = processingStages[stage] ?? 'Estado desconocido'
+  }
   return {
     id: document.codigo,
     code: document.codigo,
@@ -101,7 +104,7 @@ function mapDocument(document: ApiDocument): ThesisDocument {
     reviewSuggested: document.sugerencia_revision,
     status: document.activo ? 'activo' : 'inactivo',
     processingState,
-    modifiedAt: document.fecha_actualizacion.slice(0, 10),
+    modifiedAt: toDateInputValue(document.fecha_actualizacion),
     uploadedAt: document.fecha_carga,
     publishedYear: document.anio_publicacion ?? 0,
     pages: document.cantidad_paginas ?? 0,
@@ -133,7 +136,9 @@ function mapCategory(category: ApiCategory): ThesisCategory {
     description: category.descripcion,
     count: category.cantidad_documentos,
     status: category.activo === false ? 'inactivo' : 'activo',
-    modifiedAt: category.fecha_actualizacion?.slice(0, 10) ?? '',
+    modifiedAt: category.fecha_actualizacion
+      ? toDateInputValue(category.fecha_actualizacion)
+      : '',
   }
 }
 
@@ -238,6 +243,7 @@ export interface UploadFileProgress {
   id_documento?: string
   estado: ThesisDocument['processingState']
   error?: string
+  enviando?: boolean
 }
 
 interface UploadStartResponse {
@@ -268,15 +274,18 @@ function mapProcessingState(
   error: string | null,
 ): ThesisDocument['processingState'] {
   const stages: Record<string, ThesisDocument['processingState']> = {
+    validacion: 'Validando',
     extraccion: 'Extrayendo texto',
     clasificacion: 'Clasificando',
-    preprocesamiento: 'Preprocesando',
     representacion: 'Generando representación',
   }
-  if (status === 'uploaded') return 'Pendiente de procesamiento'
   if (status === 'processed') return 'Procesado'
   if (status === 'error' || error) return 'Error'
-  if (status === 'processing') return stages[stage?.toLowerCase() ?? ''] ?? 'Estado desconocido'
+  if (stage?.toLowerCase() === 'validacion') return 'Validando'
+  if (status === 'uploaded') return 'Pendiente de procesamiento'
+  if (status === 'processing' || status === 'procesando') {
+    return stages[stage?.toLowerCase() ?? ''] ?? 'Estado desconocido'
+  }
   return 'Estado desconocido'
 }
 

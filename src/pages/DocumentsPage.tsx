@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { documents } from '../data/documents'
 import { Button } from '../components/ui/Button'
+import { DocumentIcon } from '../components/ui/DocumentIcon'
+import { PageHero } from '../components/ui/PageHero'
 
 export function DocumentsPage() {
   const [searchParams] = useSearchParams()
@@ -18,13 +20,14 @@ export function DocumentsPage() {
   }, [query])
 
   return (
-    <section>
-      <div className="mb-8">
-        <p className="text-sm text-warm-gray">Biblioteca académica</p>
-        <h1 className="mt-2 font-display text-3xl text-ink-black">Documentos</h1>
-      </div>
+    <section className="mx-auto w-full max-w-6xl">
+      <PageHero
+        eyebrow="Biblioteca académica"
+        title="Explorar documentos"
+        description="Encuentra trabajos de grado por título, autor o categoría."
+      />
 
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row">
         <input
           type="search"
           value={query}
@@ -36,7 +39,7 @@ export function DocumentsPage() {
         <Button variant="secondary">Filtros</Button>
       </div>
 
-      <div className="overflow-hidden rounded-cards border border-stone-border bg-pure-white">
+      <div className="grid gap-3 sm:grid-cols-2">
         {filtered.length === 0 ? (
           <p className="p-8 text-center text-sm text-warm-gray">
             No se encontraron documentos.
@@ -46,17 +49,20 @@ export function DocumentsPage() {
             <Link
               key={document.id}
               to={`/documentos/${document.id}`}
-              className="flex flex-col gap-3 border-b border-stone-border p-5 last:border-b-0 hover:bg-stone-canvas sm:flex-row sm:items-center sm:justify-between"
+              className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50/60 hover:shadow-lg"
             >
-              <div className="min-w-0">
-                <h2 className="text-sm font-medium text-ink-black">{document.title}</h2>
-                <p className="mt-1 text-xs text-warm-gray">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-600 group-hover:text-white">
+                <DocumentIcon className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-base font-bold leading-snug text-slate-900">{document.title}</h2>
+                <p className="mt-2 text-xs font-medium text-slate-500">
                   {document.author} · {document.publishedYear}
                 </p>
+                <span className="mt-3 inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                  {document.category}
+                </span>
               </div>
-              <span className="w-fit shrink-0 rounded-full border border-stone-border px-3 py-1 text-xs text-warm-gray">
-                {document.category}
-              </span>
             </Link>
           ))
         )}

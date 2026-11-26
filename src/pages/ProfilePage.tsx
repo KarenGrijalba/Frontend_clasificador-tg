@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import { PageHero } from '../components/ui/PageHero'
 
 export function ProfilePage() {
   const { user, updateProfile } = useAuth()
@@ -29,9 +30,12 @@ export function ProfilePage() {
   }
 
   return (
-    <section className="max-w-2xl">
-      <p className="text-sm text-warm-gray">Mi cuenta</p>
-      <h1 className="mt-2 font-display text-3xl text-ink-black">Editar perfil</h1>
+    <section className="mx-auto w-full max-w-3xl">
+      <PageHero
+        eyebrow="Mi cuenta"
+        title="Editar perfil"
+        description="Actualiza tu información personal y preferencias de acceso."
+      />
 
       <form
         onSubmit={submit}
@@ -105,7 +109,7 @@ export function ProfilePage() {
         <div className="flex justify-end border-t border-stone-border pt-4">
           <button
             type="submit"
-            className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
+            className="min-h-9 rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover"
           >
             Guardar cambios
           </button>

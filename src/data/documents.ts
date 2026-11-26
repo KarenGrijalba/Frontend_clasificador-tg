@@ -53,7 +53,7 @@ export const documents: ThesisDocument[] = [
     browseCategory: 'Ciberseguridad',
     browseCategoryId: 'seguridad',
     status: 'inactivo',
-    processingState: 'Preprocesando',
+    processingState: 'Procesado',
     modifiedAt: '2025-10-03',
     publishedYear: 2025,
     pages: 72,

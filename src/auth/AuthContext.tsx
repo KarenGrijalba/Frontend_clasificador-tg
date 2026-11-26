@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useState,
   type ReactNode,
@@ -14,6 +15,7 @@ import {
   setAccessToken,
 } from '../services/apiClient'
 import { useQueryClient } from '@tanstack/react-query'
+import { toDateInputValue } from '../utils/date'
 
 export type UserRole = 'consultor' | 'administrador'
 export type UserStatus = 'activo' | 'inactivo'
@@ -51,6 +53,7 @@ interface AuthContextValue {
   loading: boolean
   sessionError: string | null
   users: AppUser[]
+  usersLoaded: boolean
   login: (email: string, password: string) => Promise<UserRole>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -72,8 +75,8 @@ function toAppUser(user: ApiUser): AppUser {
     email: user.correo,
     status: user.activo ? 'activo' : 'inactivo',
     role: user.rol,
-    createdAt: user.fecha_creacion.slice(0, 10),
-    modifiedAt: user.fecha_actualizacion.slice(0, 10),
+    createdAt: toDateInputValue(user.fecha_creacion),
+    modifiedAt: toDateInputValue(user.fecha_actualizacion),
   }
 }
 
@@ -81,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [user, setUser] = useState<AppUser | null>(null)
   const [users, setUsers] = useState<AppUser[]>([])
+  const [usersLoaded, setUsersLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState<string | null>(null)
 
@@ -89,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAccessToken()
       setUser(null)
       setUsers([])
+      setUsersLoaded(false)
       setSessionError('Tu sesión expiró o dejó de ser válida. Inicia sesión nuevamente.')
       queryClient.clear()
     }
@@ -159,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAccessToken()
       setUser(null)
       setUsers([])
+      setUsersLoaded(false)
       queryClient.clear()
     }
   }
@@ -226,7 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await loadUsers()
   }
 
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     const pageSize = 100
     const firstPage = await apiRequest<{
       total: number
@@ -245,13 +251,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       [...firstPage.usuarios, ...remainingPages.flatMap((page) => page.usuarios)]
         .map(toAppUser),
     )
-  }
+    setUsersLoaded(true)
+  }, [])
 
   const value: AuthContextValue = {
     user,
     loading,
     sessionError,
     users,
+    usersLoaded,
     login,
     register,
     logout,

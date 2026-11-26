@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth, type UserFormData, type UserRole, type UserStatus } from '../auth/AuthContext'
 import { Modal } from '../components/ui/Modal'
+import { PageHero } from '../components/ui/PageHero'
+import { Toast } from '../components/ui/Toast'
 
 const EMPTY_FORM: UserFormData = {
   name: '',
@@ -11,20 +13,52 @@ const EMPTY_FORM: UserFormData = {
 }
 
 export function AdminUsersPage() {
-  const { user, users, createUser, updateUser, deactivateUser, loadUsers } = useAuth()
+  const {
+    user,
+    users,
+    usersLoaded,
+    createUser,
+    updateUser,
+    deactivateUser,
+    loadUsers,
+  } = useAuth()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<UserFormData>(EMPTY_FORM)
   const [formOpen, setFormOpen] = useState(false)
   const [error, setError] = useState('')
-  const [usersLoading, setUsersLoading] = useState(true)
+  const [statusMessage, setStatusMessage] = useState('')
+  const [deactivatingUserId, setDeactivatingUserId] = useState<string | null>(null)
+  const [savingUser, setSavingUser] = useState(false)
+  const [usersLoading, setUsersLoading] = useState(!usersLoaded)
 
   useEffect(() => {
-    loadUsers().catch((loadError: unknown) => {
-      setError(loadError instanceof Error ? loadError.message : 'No se pudieron cargar los usuarios.')
-    }).finally(() => setUsersLoading(false))
-  }, [])
+    if (usersLoaded) {
+      setUsersLoading(false)
+      return
+    }
+
+    let active = true
+    setUsersLoading(true)
+    loadUsers()
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'No se pudieron cargar los usuarios.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [loadUsers, usersLoaded])
 
   const editing = users.find((account) => account.id === editingId)
   const normalizedQuery = query.trim().toLowerCase()
@@ -67,7 +101,9 @@ export function AdminUsersPage() {
 
   async function saveUser(event: FormEvent) {
     event.preventDefault()
+    if (savingUser) return
     setError('')
+    setSavingUser(true)
     try {
       if (editingId) {
         await updateUser(editingId, form)
@@ -86,6 +122,8 @@ export function AdminUsersPage() {
           : 'No se pudo actualizar el listado de usuarios.'
         setError(`${message} ${reloadMessage}`)
       }
+    } finally {
+      setSavingUser(false)
     }
   }
 
@@ -93,34 +131,42 @@ export function AdminUsersPage() {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  async function markUserInactive(id: string) {
+  async function markUserInactive(id: string, name: string) {
+    setError('')
+    setStatusMessage('')
+    setDeactivatingUserId(id)
     try {
       await deactivateUser(id)
+      setStatusMessage(`El usuario “${name}” se inactivó correctamente.`)
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : 'No se pudo inactivar el usuario.')
+    } finally {
+      setDeactivatingUserId(null)
     }
   }
 
   return (
-    <section>
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-warm-gray">Administración</p>
-          <h1 className="mt-2 font-display text-3xl text-ink-black">Gestión de usuarios</h1>
-        </div>
+    <section className="mx-auto w-full max-w-6xl">
+      <PageHero
+        eyebrow="Administración · Accesos"
+        title="Gestión de usuarios"
+        description="Administra las cuentas, roles y estados de acceso a la plataforma."
+      />
+      <div className="-mt-5 mb-5 flex justify-end">
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-10 items-center rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
+          className="inline-flex min-h-10 items-center rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover"
         >
           + Crear usuario
         </button>
       </div>
 
       {error && !formOpen && (
-        <p role="alert" className="mb-4 rounded-cards border border-stone-border bg-pure-white p-3 text-sm text-warm-gray">
-          {error}
-        </p>
+        <Toast message={error} variant="error" onDismiss={() => setError('')} />
+      )}
+      {statusMessage && (
+        <Toast message={statusMessage} variant="success" onDismiss={() => setStatusMessage('')} />
       )}
 
       <div className="overflow-x-auto rounded-cards border border-stone-border bg-pure-white p-4">
@@ -168,20 +214,20 @@ export function AdminUsersPage() {
               <tr
                 key={account.id}
                 className={`border-b border-stone-border last:border-b-0 ${
-                  account.status === 'inactivo' ? 'bg-stone-canvas opacity-70' : ''
+                  account.status === 'inactivo' ? 'bg-stone-canvas' : ''
                 }`}
               >
-                <td className="px-3 py-4 text-xs text-warm-gray">{account.id}</td>
-                <td className="px-3 py-4 font-medium">{account.name}</td>
-                <td className="px-3 py-4 text-warm-gray">{account.email}</td>
-                <td className="px-3 py-4 capitalize">{account.status}</td>
-                <td className="px-3 py-4 capitalize">{account.role}</td>
+                <td className={`px-3 py-4 text-xs text-warm-gray ${account.status === 'inactivo' ? 'opacity-50' : ''}`}>{account.id}</td>
+                <td className={`px-3 py-4 font-medium ${account.status === 'inactivo' ? 'opacity-50' : ''}`}>{account.name}</td>
+                <td className={`px-3 py-4 text-warm-gray ${account.status === 'inactivo' ? 'opacity-50' : ''}`}>{account.email}</td>
+                <td className={`px-3 py-4 capitalize ${account.status === 'inactivo' ? 'opacity-50' : ''}`}>{account.status}</td>
+                <td className={`px-3 py-4 capitalize ${account.status === 'inactivo' ? 'opacity-50' : ''}`}>{account.role}</td>
                 <td className="px-3 py-4">
                   <div className="flex justify-end gap-1">
                     <button
                       type="button"
                       onClick={() => openEdit(account.id)}
-                      className="grid size-8 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray text-xs transition-colors hover:border-cyan-edge hover:text-cyan-edge"
+                      className="grid size-8 place-items-center rounded-md border border-blue-300 bg-blue-50 text-blue-700 text-xs transition-colors hover:border-blue-400 hover:bg-blue-100"
                       aria-label={`Editar ${account.name}`}
                       title="Editar"
                     >
@@ -189,19 +235,42 @@ export function AdminUsersPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void markUserInactive(account.id)}
-                      disabled={account.id === user?.id || account.status === 'inactivo'}
-                      className="grid size-8 place-items-center rounded-md border border-stone-border bg-pure-white text-warm-gray text-xs transition-colors hover:border-ink-black hover:text-ink-black disabled:opacity-40"
-                      aria-label={`Inactivar ${account.name}`}
+                      onClick={() => void markUserInactive(account.id, account.name)}
+                      disabled={
+                        account.id === user?.id
+                        || account.status === 'inactivo'
+                        || deactivatingUserId !== null
+                      }
+                      className="grid size-8 shrink-0 place-items-center rounded-md border border-red-300 bg-red-50 text-red-700 text-xs transition-colors hover:border-red-400 hover:bg-red-100 disabled:opacity-40"
+                      aria-label={
+                        deactivatingUserId === account.id
+                          ? `Inactivando ${account.name}`
+                          : `Inactivar ${account.name}`
+                      }
+                      aria-busy={deactivatingUserId === account.id}
                       title={
                         account.id === user?.id
                           ? 'No puedes inactivar tu propia cuenta'
                           : account.status === 'inactivo'
                             ? 'El usuario ya está inactivo'
-                            : 'Inactivar'
+                            : deactivatingUserId === account.id
+                              ? 'Inactivando…'
+                              : 'Inactivar'
                       }
                     >
-                      ×
+                      {deactivatingUserId === account.id ? (
+                        <>
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            className="size-4 animate-spin"
+                          >
+                            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+                            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" />
+                          </svg>
+                        </>
+                      ) : '×'}
                     </button>
                   </div>
                 </td>
@@ -309,9 +378,11 @@ export function AdminUsersPage() {
             </button>
             <button
               type="submit"
-              className="min-h-9 rounded-full border border-cyan-edge bg-cyan-signal px-4 text-sm font-semibold text-pure-white transition-colors hover:bg-cyan-edge"
+              disabled={savingUser}
+              aria-busy={savingUser}
+              className="min-h-9 rounded-full border border-action-primary-hover bg-action-primary px-4 text-sm font-bold text-pure-white transition-colors hover:bg-action-primary-hover disabled:opacity-50"
             >
-              Guardar
+              {savingUser ? 'Guardando…' : 'Guardar'}
             </button>
           </div>
         </form>

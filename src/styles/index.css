@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-stone-canvas: #fafaf9;
+  --color-stone-canvas: #f5f8ff;
   --color-pure-white: #ffffff;
-  --color-stone-border: #e8e6e5;
-  --color-stone-muted: #d6d3d1;
-  --color-ash-gray: #a8a29e;
-  --color-warm-gray: #78716c;
-  --color-ink-black: #0c0a09;
-  --color-soot: #1c1917;
-  --color-sky-wash: #c1e1f7;
-  --color-cyan-signal: #3ba6f1;
-  --color-cyan-edge: #3398e1;
-
+  --color-stone-border: #e2e8f0;
+  --color-stone-muted: #cbd5e1;
+  --color-ash-gray: #94a3b8;
+  --color-warm-gray: #64748b;
+  --color-ink-black: #0f172a;
+  --color-soot: #172554;
+  --color-sky-wash: #dbeafe;
+  --color-cyan-signal: #2563eb;
+  --color-cyan-edge: #1d4ed8;
+  --color-action-primary: #3b55e8;
+  --color-action-primary-hover: #3045c7;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter Tight", "Satoshi", "Inter", ui-sans-serif, system-ui, sans-serif;
   --text-heading-sm: 32px;
@@ -22,13 +23,13 @@
   --max-width-page: 1200px;
   --radius-cards: 10px;
   --radius-inputs: 6px;
-  --shadow-md: rgba(0, 0, 0, 0.05) 0px 4px 16px 0px;
+  --shadow-md: rgba(15, 23, 42, 0.08) 0px 8px 24px 0px;
 }
 
 :root {
   font-family: var(--font-sans);
-  color: #0c0a09;
-  background: #fafaf9;
+  color: #0f172a;
+  background: #f5f8ff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -40,7 +41,7 @@
 }
 
 html {
-  background: #fafaf9;
+  background: #f5f8ff;
 }
 
 body {
@@ -49,6 +50,12 @@ body {
   min-height: 100vh;
   font-size: 14px;
   line-height: 1.64;
+}
+
+.app-shell {
+  background:
+    radial-gradient(ellipse at 86% 0%, rgba(37, 99, 235, 0.08), transparent 30rem),
+    linear-gradient(180deg, #f8faff 0%, #f3f6fc 100%);
 }
 
 h1 {
@@ -68,4 +75,8 @@ h3 {
 button,
 input {
   font: inherit;
+}
+
+button {
+  font-weight: 700;
 }
